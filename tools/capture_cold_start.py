@@ -87,7 +87,7 @@ def analyze(video, start, resumed, output, control=False):
     return bool(early_black) or dark_launcher or not aligned or resumed is None or first_surface is None
 
 
-def record_cold_start(output, package, adb, await_home, control=False):
+def record_cold_start(output, package, activity, adb, await_home, control=False):
     output.mkdir(parents=True, exist_ok=True)
     adb("shell", "am", "force-stop", package)
     if control:
@@ -114,7 +114,7 @@ def record_cold_start(output, package, adb, await_home, control=False):
             try:
                 launch = adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN",
                              "-c", "android.intent.category.LAUNCHER", "-f", "0x10200000",
-                             *flags, "-n", package + "/.MainActivityV2", timeout=60)
+                             *flags, "-n", package + "/" + activity, timeout=60)
             except subprocess.CalledProcessError as error:
                 (output / "launch.txt").write_bytes((error.stdout or b"") + (error.stderr or b""))
                 raise
@@ -132,10 +132,10 @@ def record_cold_start(output, package, adb, await_home, control=False):
                 raise RuntimeError(f"Android screenrecord exited with status {recorder.returncode}")
     events = adb("logcat", "-b", "events", "-v", "epoch", "-d", "-s", "wm_on_resume_called:I").decode()
     resumes = [float(stamp) for stamp, line in re.findall(r"(?m)^\s*(\d+\.\d+)([^\n]*)", events)
-               if package + ".MainActivityV2" in line and float(stamp) >= start]
+               if activity in line and float(stamp) >= start]
     check_transition = analyze(video, start, next(iter(resumes), None), output, control=control)
     if check_transition and not control:
         # A dark frame preceding the app surface could be the launcher itself.
         # Repeat from a verified light window without the system opening animation.
         # Here even a black frame before the splash becomes visible counts as failure.
-        record_cold_start(output / "light-window-control", package, adb, await_home, control=True)
+        record_cold_start(output / "light-window-control", package, activity, adb, await_home, control=True)

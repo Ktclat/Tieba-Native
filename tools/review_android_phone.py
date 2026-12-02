@@ -4,7 +4,7 @@ import argparse
 from pathlib import Path
 from subprocess import CalledProcessError
 
-from capture_android_ui import PACKAGE, adb, configure_phone, disconnect_emulator
+from capture_android_ui import CODE_PACKAGE, PACKAGE, adb, configure_phone, disconnect_emulator
 
 
 def run(test_apk, output):
@@ -15,10 +15,10 @@ def run(test_apk, output):
     disconnect_emulator()
     adb("shell", "pm", "clear", PACKAGE)
     adb("install", "-r", "-g", str(test_apk), timeout=120)
-    classes = [PACKAGE + ".ui.PixelBackGestureTest", PACKAGE + ".ui.page.thread.PixelDiscussionReviewTest",
-               PACKAGE + ".ui.PixelForumGalleryTest", PACKAGE + ".ui.PixelSearchNavigationTest",
-               PACKAGE + ".ui.page.thread.PixelLocalReplyRulesTest", PACKAGE + ".ui.page.threadstore.PixelFavoritesTest",
-               PACKAGE + ".ui.page.user.PixelUserProfileTest", PACKAGE + ".ui.page.thread.PixelThreadTabsTest"]
+    classes = [CODE_PACKAGE + ".ui.PixelBackGestureTest", CODE_PACKAGE + ".ui.page.thread.PixelDiscussionReviewTest",
+               CODE_PACKAGE + ".ui.PixelForumGalleryTest", CODE_PACKAGE + ".ui.PixelSearchNavigationTest",
+               CODE_PACKAGE + ".ui.page.thread.PixelLocalReplyRulesTest", CODE_PACKAGE + ".ui.page.threadstore.PixelFavoritesTest",
+               CODE_PACKAGE + ".ui.page.user.PixelUserProfileTest", CODE_PACKAGE + ".ui.page.thread.PixelThreadTabsTest"]
     report = adb("shell", "am", "instrument", "-w", "-r", "-e", "class", ",".join(classes),
                  PACKAGE + ".test/androidx.test.runner.AndroidJUnitRunner", timeout=540).decode()
     (output / "on-device-tests.txt").write_text(report)

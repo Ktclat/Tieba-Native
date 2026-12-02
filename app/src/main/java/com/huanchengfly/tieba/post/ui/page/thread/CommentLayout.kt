@@ -21,7 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -57,12 +56,17 @@ internal fun shouldSeparateFloors(previous: Post, current: Post): Boolean {
 @Composable
 internal fun FloorDivider(previous: Post?, current: Post) {
     if (previous != null && shouldSeparateFloors(previous, current)) {
-        HorizontalDivider(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            thickness = with(LocalDensity.current) { 1.toDp() },
-            color = MaterialTheme.colorScheme.outlineVariant,
-        )
+        CommentDivider(horizontalInset = 16.dp)
     }
+}
+
+@Composable
+internal fun CommentDivider(horizontalInset: Dp) {
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = horizontalInset),
+        thickness = Dp.Hairline,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+    )
 }
 
 internal fun User.commentDisplayName(context: Context): String? =

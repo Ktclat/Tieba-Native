@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -134,7 +135,8 @@ class CommentGroupingTest {
             CompositionLocalProvider(LocalWindowSizeClass provides window) {
                 TiebaLiteTheme {
                     val background = MaterialTheme.colorScheme.surface.toArgb()
-                    val outline = MaterialTheme.colorScheme.outlineVariant.toArgb()
+                    val outline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                        .compositeOver(MaterialTheme.colorScheme.surface).toArgb()
                     SideEffect {
                         appSurface = background
                         floorOutline = outline
@@ -276,7 +278,7 @@ class CommentGroupingTest {
         val lastPreviewName = compose.onNodeWithText("听风", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val firstPreviewBody = text(previewChildren.first().content.last().text).fetchSemanticsNode().boundsInRoot
         assertTrue("Preview replies must have breathing room", lastPreviewName.top - firstPreviewBody.bottom >= 12f)
-        assertNoRule(threadImage, firstPreviewBody.bottom, lastPreviewName.top)
+        assertRuleCount(threadImage, firstPreviewBody.bottom, lastPreviewName.top, 1)
         val previewRecipient = App.INSTANCE.getString(R.string.hint_reply, "@春山")
         assertGlyphContrast(
             "adjacent-floors-$suffix.png",
@@ -322,7 +324,7 @@ class CommentGroupingTest {
         val firstReply = compose.onNodeWithTag("detail-${children.first().id}").fetchSemanticsNode().boundsInRoot
         val detailImage = "adjacent-subreplies-$suffix.png"
         val heading = compose.onNodeWithTag("reply-heading").fetchSemanticsNode().boundsInRoot
-        assertNoRule(detailImage, heading.top - 2f, heading.top + 2f)
+        assertRuleCount(detailImage, heading.top - 2f, heading.top + 2f, 0)
         assertWhitespace(detailImage, firstReply.bottom, clearance = 2)
         assertNoReplyRails(detailImage, directedBody, plainBody)
         val replyLikes = children.map { child -> tapHeaderLike(child.author!!, child.content.last().text) }
@@ -414,9 +416,11 @@ class CommentGroupingTest {
                 for (x in 0 until image.width) {
                     val onDivider = hasDivider && y == top && x in inset until image.width - inset
                     val expected = if (onDivider) floorOutline else appSurface
-                    if (image.getPixel(x, y) != expected) {
-                        assertEquals("Floor boundary at ($x,$y), top=$top in $fileName", expected, image.getPixel(x, y))
+                    val actual = image.getPixel(x, y)
+                    val near = listOf(0, 8, 16).all { shift ->
+                        kotlin.math.abs(((expected shr shift) and 255) - ((actual shr shift) and 255)) <= 1
                     }
+                    assertTrue("Floor boundary at ($x,$y), top=$top in $fileName", near)
                 }
             }
         } finally {
@@ -440,16 +444,16 @@ class CommentGroupingTest {
         }
     }
 
-    private fun assertNoRule(fileName: String, top: Float, bottom: Float) {
+    private fun assertRuleCount(fileName: String, top: Float, bottom: Float, count: Int) {
         val image = BitmapFactory.decodeFile(File("build/reports/ui-screenshots", fileName).absolutePath)
         try {
-            for (y in top.roundToInt()..bottom.roundToInt()) {
+            val rules = (top.roundToInt()..bottom.roundToInt()).count { y ->
                 val line = image.getPixel(image.width / 2, y)
-                val crossesRow = (image.width / 4 until image.width * 3 / 4 step 4).all { x ->
+                (image.width / 4 until image.width * 3 / 4 step 4).all { x ->
                     image.getPixel(x, y) == line && image.getPixel(x, y - 1) != line && image.getPixel(x, y + 1) != line
                 }
-                assertTrue("Unexpected horizontal divider at y=$y in $fileName", !crossesRow)
             }
+            assertEquals("Hairline divider count in $fileName", count, rules)
         } finally {
             image.recycle()
         }

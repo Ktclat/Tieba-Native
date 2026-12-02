@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -57,6 +58,7 @@ import kotlin.math.roundToInt
 import kotlinx.collections.immutable.ImmutableList
 
 internal val FloatingNavigationBarKey = booleanPreferencesKey("floatingNavigationBar")
+internal val LocalFloatingFeedClearance = staticCompositionLocalOf { 0.dp }
 
 @Stable
 internal class MainNavigationScrollState(private val scrollRangePx: Float) : NestedScrollConnection {

@@ -1414,13 +1414,10 @@ internal fun ThreadTopBar(
             actions()
             if (onMore != null) {
                 IconButton(onClick = onMore, shapes = IconButtonDefaults.shapes()) {
-                    ThreadToolbarActionFrame {
-                        Icon(
-                            ImageVector.vectorResource(R.drawable.ms_more_vert),
-                            stringResource(R.string.btn_more),
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
+                    Icon(
+                        ImageVector.vectorResource(R.drawable.ms_more_vert),
+                        stringResource(R.string.btn_more),
+                    )
                 }
             }
         },
@@ -1797,7 +1794,8 @@ internal fun PostCard(
 
                     if (showSubPosts && !immersiveMode && (visibleSubPosts.isNotEmpty() || moreReplies)) {
                         ReplyPreviewGroup {
-                            visibleSubPosts.fastForEach { item ->
+                            visibleSubPosts.forEachIndexed { index, item ->
+                                if (index > 0) CommentDivider(horizontalInset = 12.dp)
                                 BlockableContent(
                                     blocked = item.blocked,
                                     blockedTip = {

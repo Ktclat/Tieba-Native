@@ -12,7 +12,7 @@ plugins {
     autowire(libs.plugins.com.squareup.wire)
 }
 
-// Tieba Native is an independent fork: CI debug builds are not upstream releases.
+// Tieba Native uses its own release signing and update channel.
 val isSelfBuild = true
 // Resolve HEAD once so a concurrent checkout cannot mix one commit's name with another's code.
 fun git(vararg args: String): String = providers.exec {
@@ -26,6 +26,8 @@ val commitCount = git("rev-list", "--count", sourceCommit).toInt()
 val patchVersion = 1 + (commitCount - property.versionPatchBaseCount).coerceAtLeast(0)
 val applicationVersionName = "0.0.${patchVersion}+${sourceCommit.take(12)}"
 val applicationVersionCode = Math.addExact(property.versionCodeBase, commitCount)
+val ciKeystore = providers.environmentVariable("TIEBA_RELEASE_KEYSTORE").orNull
+val ciKeystorePassword = providers.environmentVariable("KEYSTORE_PASSWORD").orNull
 
 wire {
     sourcePath { srcDir("src/main/protos") }
@@ -40,7 +42,7 @@ android {
         getByName("androidTest").assets.srcDir("src/test/resources/discussion")
     }
     defaultConfig {
-        applicationId = "com.huanchengfly.tieba.post"
+        applicationId = "io.github.ktclat.tiebanative"
         minSdk = 26
         targetSdk = 35
         versionCode = applicationVersionCode
@@ -53,25 +55,28 @@ android {
     // Host-side Compose regression tests need the merged Android resources/manifest.
     testOptions { unitTests.isIncludeAndroidResources = true }
     signingConfigs {
-        if (property.keystore.file.isNotBlank()) {
+        if (ciKeystore != null || property.keystore.file.isNotBlank()) {
             create("config") {
-                storeFile = file(File(rootDir, property.keystore.file))
-                storePassword = property.keystore.password
-                keyAlias = property.keystore.key.alias
-                keyPassword = property.keystore.key.password
-                enableV1Signing = true
+                storeFile = ciKeystore?.let(::file) ?: rootProject.file(property.keystore.file)
+                storeType = "PKCS12"
+                storePassword = ciKeystorePassword ?: property.keystore.password
+                keyAlias = if (ciKeystore == null) property.keystore.key.alias else "release"
+                keyPassword = ciKeystorePassword ?: property.keystore.key.password
+                enableV1Signing = false
                 enableV2Signing = true
                 enableV3Signing = true
-                enableV4Signing = true
             }
         }
     }
     buildTypes {
-        all {
-            signingConfig = if (signingConfigs.any { it.name == "config" })
-                signingConfigs.getByName("config") else signingConfigs.getByName("debug")
+        debug {
+            if (ciKeystore != null) {
+                applicationIdSuffix = ".uitest"
+                signingConfig = signingConfigs.getByName("config")
+            }
         }
         release {
+            signingConfig = signingConfigs.findByName("config")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

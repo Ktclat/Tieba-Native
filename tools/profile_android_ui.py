@@ -13,7 +13,7 @@ import tempfile
 import time
 from xml.etree import ElementTree
 
-from capture_android_ui import PACKAGE, PHONE_HEIGHT, PHONE_WIDTH, adb, configure_phone, find_label, hierarchy, save_diagnostic, tap
+from capture_android_ui import MAIN_ACTIVITY, PACKAGE, PHONE_HEIGHT, PHONE_WIDTH, adb, configure_phone, find_label, hierarchy, save_diagnostic, tap
 
 
 def frame_rows(dump):
@@ -61,7 +61,7 @@ def summarize(rows):
 
 def launch():
     adb("shell", "am", "force-stop", PACKAGE)
-    return adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivityV2", timeout=60).decode()
+    return adb("shell", "am", "start", "-W", "-n", PACKAGE + "/" + MAIN_ACTIVITY, timeout=60).decode()
 
 
 def press(point):

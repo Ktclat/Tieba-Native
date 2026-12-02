@@ -3,10 +3,12 @@
 package com.huanchengfly.tieba.post.ui.page.main.explore.hot
 
 import androidx.compose.runtime.remember
+import com.huanchengfly.tieba.post.ui.page.main.LocalFloatingFeedClearance
 import com.huanchengfly.tieba.post.ui.models.blocksThread
 import com.huanchengfly.tieba.post.ui.models.rememberVisibleItems
 import com.huanchengfly.tieba.post.ui.widgets.compose.FilteredPageNotice
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -94,6 +96,7 @@ fun HotPage(
         onRefresh = { viewModel.send(HotUiIntent.Load) },
     ) {
         MyLazyColumn(
+            contentPadding = PaddingValues(bottom = LocalFloatingFeedClearance.current),
             modifier = Modifier
                 .fillMaxWidth(),
         ) {

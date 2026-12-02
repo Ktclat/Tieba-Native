@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -62,6 +62,7 @@ import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestinati
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyArgs
 import com.huanchengfly.tieba.post.ui.page.reply.openReply
 import com.huanchengfly.tieba.post.ui.page.thread.CommentHeader
+import com.huanchengfly.tieba.post.ui.page.thread.CommentDivider
 import com.huanchengfly.tieba.post.ui.page.thread.CommentLayout
 import com.huanchengfly.tieba.post.ui.page.thread.CommentLongClickMenu
 import com.huanchengfly.tieba.post.ui.page.thread.CommentMetadata
@@ -403,7 +404,8 @@ internal fun SubPostsContent(
                             FilteredPageNotice(if (hasMore && !isLoading) ::loadMoreReplies else null)
                         }
                     }
-                    items(visibleReplies, key = { it.id }) { item ->
+                    itemsIndexed(visibleReplies, key = { _, item -> item.id }) { index, item ->
+                        if (index > 0) CommentDivider(horizontalInset = 16.dp)
                         SubPostItem(
                             item = item,
                             canDelete = { it.author_id == account?.uid?.toLongOrNull() },

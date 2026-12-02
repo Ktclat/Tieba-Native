@@ -1,6 +1,7 @@
 """Review the installed Android app on a Pixel 9-sized Android 15 gesture-navigation device."""
 
 import argparse
+import os
 from collections import Counter
 import json
 from pathlib import Path
@@ -11,7 +12,9 @@ import time
 from xml.etree import ElementTree
 from capture_cold_start import record_cold_start
 
-PACKAGE = "com.huanchengfly.tieba.post"
+CODE_PACKAGE = "com.huanchengfly.tieba.post"
+MAIN_ACTIVITY = CODE_PACKAGE + ".MainActivityV2"
+PACKAGE = os.environ.get("TIEBA_PACKAGE", "io.github.ktclat.tiebanative")
 PHONE_WIDTH, PHONE_HEIGHT, PHONE_DPI = 1080, 2424, 420
 
 
@@ -98,7 +101,7 @@ def find_label(label, timeout=45, recover_launcher=False, *, alternate_labels=()
                 recover_launcher = False
                 print("Recovering from the emulator's Pixel Launcher boot ANR", flush=True)
                 adb("shell", "input", "tap", *(str(v) for v in close))
-                adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivityV2", timeout=60)
+                adb("shell", "am", "start", "-W", "-n", PACKAGE + "/" + MAIN_ACTIVITY, timeout=60)
                 return None
         return next((center(node) for candidate in labels for node in labelled_nodes(tree, candidate)), None)
 
@@ -170,7 +173,7 @@ def save_diagnostic(output, name, *command):
 
 def restart_home():
     adb("shell", "am", "force-stop", PACKAGE)
-    adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivityV2", timeout=60)
+    adb("shell", "am", "start", "-W", "-n", PACKAGE + "/" + MAIN_ACTIVITY, timeout=60)
     find_label("随便看看")
 
 
@@ -304,10 +307,10 @@ def run(apk, output, baseline):
     adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
     adb("shell", "wm", "dismiss-keyguard")
     if baseline:
-        adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivityV2", timeout=60)
+        adb("shell", "am", "start", "-W", "-n", PACKAGE + "/" + MAIN_ACTIVITY, timeout=60)
         find_label("随便看看", recover_launcher=True)
     else:
-        record_cold_start(output / "cold-start", PACKAGE, adb, lambda: find_label("随便看看", recover_launcher=True))
+        record_cold_start(output / "cold-start", PACKAGE, MAIN_ACTIVITY, adb, lambda: find_label("随便看看", recover_launcher=True))
     capture(output, "01-home", "随便看看")
     tap("动态")
     find_label("热榜")

@@ -14,9 +14,8 @@
     <item
         android:width="120dp"
         android:height="120dp"
-        android:gravity="center">
-        <bitmap android:src="@drawable/ic_splash" />
-    </item>
+        android:gravity="center"
+        android:drawable="@drawable/ic_launcher_new_foreground" />
     <item
         android:width="200dp"
         android:height="80dp"

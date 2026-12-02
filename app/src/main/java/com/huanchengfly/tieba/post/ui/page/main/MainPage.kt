@@ -3,11 +3,17 @@ package com.huanchengfly.tieba.post.ui.page.main
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
@@ -176,6 +182,8 @@ fun MainPage(
     val compact = navigationType == MainNavigationType.BOTTOM_NAVIGATION
     val navScrollRangePx = with(LocalDensity.current) { 132.dp.toPx() }
     val navScroll = remember(selectedId, navigationType, navScrollRangePx) { MainNavigationScrollState(navScrollRangePx) }
+    val floating by context.dataStore.collectPreferenceAsState(FloatingNavigationBarKey, false)
+    val feedUnderToolbar = compact && floating && (selectedId == "home" || selectedId == "explore")
     BackHandler(enabled = selectedIndex != 0 && LocalDestination.current == MainPageDestination) {
         selection.select(navigationItems.first().id)
     }
@@ -199,7 +207,6 @@ fun MainPage(
                 modifier = Modifier.fillMaxSize().then(if (compact) Modifier.nestedScroll(navScroll).observeNavigationTouch(navScroll) else Modifier),
                 bottomBar = {
                     if (compact) {
-                        val floating by context.dataStore.collectPreferenceAsState(FloatingNavigationBarKey, false)
                         MainNavigationBarSlot(navScroll) {
                             MainNavigationBar(
                                 currentPosition = selectedIndex,
@@ -212,13 +219,19 @@ fun MainPage(
                 }
             ) { paddingValues ->
                 MainTabAccountScope(viewModel, LocalAccount.current?.uid) {
-                    MainTabHost(
-                        selectedId = selectedId,
-                        navigationItems = navigationItems,
-                        modifier = Modifier.fillMaxSize().then(
-                            if (compact) Modifier.mainTabViewport(paddingValues, navScroll) else Modifier.padding(paddingValues)
-                        ),
-                    )
+                    val viewport = when {
+                        feedUnderToolbar -> Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                        compact -> Modifier.mainTabViewport(paddingValues, navScroll)
+                        else -> Modifier.padding(paddingValues)
+                    }
+                    // The feed can draw behind the pill, with trailing scroll space for the last item.
+                    CompositionLocalProvider(LocalFloatingFeedClearance provides if (feedUnderToolbar) 96.dp else 0.dp) {
+                        MainTabHost(
+                            selectedId = selectedId,
+                            navigationItems = navigationItems,
+                            modifier = Modifier.fillMaxSize().then(viewport),
+                        )
+                    }
                 }
             }
         }

@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       baseline_commit:
-        description: Optional full commit SHA with a previous successful debug APK for frame comparison
+        description: Optional commit with an archived UI test APK for frame comparison
         type: string
         required: false
 
@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   build-and-test:
-    if: github.event_name != 'pull_request' || github.event.action != 'closed'
+    if: github.event_name != 'pull_request' || (github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 40
     outputs:
@@ -52,43 +52,67 @@ jobs:
         with:
           path: ~/.m2/repository/org/robolectric/android-all-instrumented
           key: ${{ runner.os }}-robolectric-${{ hashFiles('app/build.gradle.kts') }}
-      - name: Build debug APK
+      - name: Build and verify signed Release APK
         id: pack
         env:
           SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           set -euo pipefail
+          : "${KEYSTORE_BASE64:?Configure the KEYSTORE_BASE64 repository secret}"
+          : "${KEYSTORE_PASSWORD:?Configure the KEYSTORE_PASSWORD repository secret}"
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
-          ./gradlew :app:assembleDebug --stacktrace
+
+          umask 077
+          export TIEBA_RELEASE_KEYSTORE="$RUNNER_TEMP/release.p12"
+          trap 'rm -f "$TIEBA_RELEASE_KEYSTORE"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$TIEBA_RELEASE_KEYSTORE"
+          unset KEYSTORE_BASE64
+          key_info=$(keytool -J-Duser.language=en -list -v -storetype PKCS12 \
+            -keystore "$TIEBA_RELEASE_KEYSTORE" -storepass:env KEYSTORE_PASSWORD -alias release)
+          grep -Fq 'Entry type: PrivateKeyEntry' <<< "$key_info"
+          grep -Fq '4096-bit RSA' <<< "$key_info"
+          grep -Fq 'Signature algorithm name: SHA256withRSA' <<< "$key_info"
+
+          ./gradlew --no-daemon :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+          apk=$(find app/build/outputs/apk/release -maxdepth 1 -name '*-release.apk')
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          badging=$("$tools/aapt" dump badging "$apk")
+          package=$(head -n 1 <<< "$badging")
           base_count=$(sed -n 's/^versionPatchBaseCount=//p' application.properties)
           base_code=$(sed -n 's/^versionCodeBase=//p' application.properties)
-          [[ "$base_count" =~ ^[0-9]+$ && "$base_code" =~ ^[0-9]+$ ]]
           commit_count=$(git rev-list --count "$SOURCE_SHA")
           patch=$((1 + (commit_count > base_count ? commit_count - base_count : 0)))
           version_name="0.0.${patch}+${SOURCE_SHA:0:12}"
-          version_code=$((base_code + commit_count))
-          apk="app/build/outputs/apk/debug/Tieba-Native-${version_name}-debug.apk"
-          badging=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk")
-          package=$(head -n 1 <<< "$badging")
-          [[ "$package" == *"versionName='$version_name'"* && "$package" == *"versionCode='$version_code'"* ]]
+          [[ "$package" == *"name='io.github.ktclat.tiebanative'"* ]]
+          [[ "$package" == *"versionName='$version_name'"* && "$package" == *"versionCode='$((base_code + commit_count))'"* ]]
+          [[ "$badging" != *application-debuggable* ]]
+
+          verification=$("$tools/apksigner" verify --verbose --print-certs "$apk")
+          grep -Fq 'Verified using v2 scheme (APK Signature Scheme v2): true' <<< "$verification"
+          grep -Fq 'Verified using v3 scheme (APK Signature Scheme v3): true' <<< "$verification"
+          cert=$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          key_cert=$(awk '/SHA256:/{print tolower($2); exit}' <<< "$key_info" | tr -d :)
+          [[ -n "$cert" && "$cert" == "$key_cert" ]]
           printf 'apk=%s\n' "$apk" >> "$GITHUB_OUTPUT"
-          printf 'Built `%s` (Android versionCode `%s`) from `%s`.\n' "$version_name" "$version_code" "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload debug APK
+          printf 'Verified signed release `%s` from `%s`.\n' "$version_name" "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload signed Release APK
         id: upload-apk
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
         uses: actions/upload-artifact@v6
         with:
-          name: Tieba-Native-Debug
+          name: Tieba-Native-Release
           path: ${{ steps.pack.outputs.apk }}
           if-no-files-found: error
           retention-days: 7
-      - name: Build device review instrumentation
-        run: ./gradlew :app:assembleDebugAndroidTest --stacktrace
-      - name: Upload device review instrumentation
+      - name: Upload isolated UI test APKs
         uses: actions/upload-artifact@v6
         with:
-          name: Tieba-Native-Device-Tests
-          path: app/build/outputs/apk/androidTest/debug/*.apk
+          name: Tieba-Native-UI-Tests
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/androidTest/debug/*.apk
           if-no-files-found: error
           retention-days: 7
       - name: Run JVM and Compose regression tests
@@ -122,11 +146,11 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/download-artifact@v5
         with:
-          name: Tieba-Native-Debug
-          path: review-apk
+          name: Tieba-Native-Release
+          path: release-apk
       - uses: actions/download-artifact@v5
         with:
-          name: Tieba-Native-Device-Tests
+          name: Tieba-Native-UI-Tests
           path: review-tests
       - name: Locate a comparable APK from the base commit
         id: baseline
@@ -142,7 +166,7 @@ jobs:
             });
             for (const run of runs.data.workflow_runs) {
               const files = await github.rest.actions.listWorkflowRunArtifacts({
-                ...repo, run_id: run.id, name: "Tieba-Native-Debug"
+                ...repo, run_id: run.id, name: "Tieba-Native-UI-Tests"
               });
               if (files.data.artifacts.some(artifact => !artifact.expired)) {
                 core.setOutput("run", run.id);
@@ -157,7 +181,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: ${{ steps.baseline.outputs.run }}
-          name: Tieba-Native-Debug
+          name: Tieba-Native-UI-Tests
           path: baseline-apk
       - name: Enable hardware acceleration
         run: |
@@ -181,6 +205,8 @@ jobs:
             sudo apt-get -qq install -y ffmpeg
           fi
       - name: Exercise the installed app and capture Android screens
+        env:
+          TIEBA_PACKAGE: io.github.ktclat.tiebanative.uitest
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -191,10 +217,15 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
           disable-animations: false
           script: |
-            if ls baseline-apk/*.apk >/dev/null 2>&1; then python3 tools/capture_android_ui.py --baseline baseline-apk/*.apk build/reports/device-screenshots/baseline || touch "$RUNNER_TEMP/phone-review-failed"; adb uninstall com.huanchengfly.tieba.post || true; fi
-            python3 tools/capture_android_ui.py review-apk/*.apk build/reports/device-screenshots || touch "$RUNNER_TEMP/phone-review-failed"
-            python3 tools/review_android_phone.py review-tests/*.apk build/reports/device-screenshots || touch "$RUNNER_TEMP/phone-review-failed"
-            python3 tools/profile_android_ui.py review-apk/*.apk build/reports/device-frames --baseline-dir baseline-apk --baseline-sha "${{ steps.baseline.outputs.sha }}" --candidate-sha "${{ github.event.pull_request.head.sha || github.sha }}" --reset-emulator-app-data || touch "$RUNNER_TEMP/phone-review-failed"
+            adb install release-apk/*.apk
+            adb shell am start -W -n io.github.ktclat.tiebanative/com.huanchengfly.tieba.post.MainActivityV2
+            adb shell pidof io.github.ktclat.tiebanative
+            adb uninstall io.github.ktclat.tiebanative
+            mkdir -p build/baseline
+            if test -d baseline-apk; then find baseline-apk -name '*-debug.apk' -exec cp {} build/baseline/ \; ; fi
+            python3 tools/capture_android_ui.py "$(find review-tests -name '*-debug.apk')" build/reports/device-screenshots || touch "$RUNNER_TEMP/phone-review-failed"
+            python3 tools/review_android_phone.py "$(find review-tests -name '*-androidTest.apk')" build/reports/device-screenshots || touch "$RUNNER_TEMP/phone-review-failed"
+            python3 tools/profile_android_ui.py "$(find review-tests -name '*-debug.apk')" build/reports/device-frames --baseline-dir build/baseline --baseline-sha "${{ steps.baseline.outputs.sha }}" --candidate-sha "${{ github.event.pull_request.head.sha || github.sha }}" --reset-emulator-app-data || touch "$RUNNER_TEMP/phone-review-failed"
             test ! -e "$RUNNER_TEMP/phone-review-failed"
       - name: Record host diagnostics if the emulator exits
         if: failure()
@@ -222,36 +253,3 @@ jobs:
           path: build/reports/device-frames
           if-no-files-found: warn
           retention-days: 14
-
-  cleanup-merged-test-branch:
-    if: >-
-      github.event_name == 'pull_request' &&
-      github.event.action == 'closed' &&
-      github.event.pull_request.merged == true &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.head.ref == 'ui/native-settings-polish'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - name: Verify merged head and remove temporary branch
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          read_ref="repos/${GITHUB_REPOSITORY}/git/ref/heads/ui/native-settings-polish"
-          if current=$(gh api "$read_ref" --jq '.object.sha' 2>ref-error.txt); then
-            if [[ "$current" != "$EXPECTED_SHA" ]]; then
-              echo "Branch changed since review; refusing to delete it." >&2
-              exit 1
-            fi
-            gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/heads/ui/native-settings-polish"
-          elif grep -q 'HTTP 404' ref-error.txt; then
-            echo "Temporary branch is already absent."
-          else
-            cat ref-error.txt >&2
-            exit 1
-          fi

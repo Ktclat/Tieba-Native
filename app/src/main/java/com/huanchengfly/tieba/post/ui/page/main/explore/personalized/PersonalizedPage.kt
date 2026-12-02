@@ -2,6 +2,7 @@
 
 package com.huanchengfly.tieba.post.ui.page.main.explore.personalized
 
+import com.huanchengfly.tieba.post.ui.page.main.LocalFloatingFeedClearance
 import com.huanchengfly.tieba.post.ui.models.blocksThread
 import com.huanchengfly.tieba.post.ui.models.rememberVisibleItems
 import com.huanchengfly.tieba.post.ui.widgets.compose.FilteredPageNotice
@@ -12,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -267,6 +269,7 @@ private fun FeedList(
     val hiddenThreadIds = remember(hiddenIds) { hiddenIds.toHashSet() }
 
     MyLazyColumn(
+        contentPadding = PaddingValues(bottom = LocalFloatingFeedClearance.current),
         state = state,
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.fillMaxWidth(),

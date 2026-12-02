@@ -1,9 +1,11 @@
 package com.huanchengfly.tieba.post.ui.page.main.explore.concern
 
+import com.huanchengfly.tieba.post.ui.page.main.LocalFloatingFeedClearance
 import com.huanchengfly.tieba.post.ui.models.blocksThread
 import com.huanchengfly.tieba.post.ui.models.rememberVisibleItems
 import com.huanchengfly.tieba.post.ui.widgets.compose.FilteredPageNotice
 import com.huanchengfly.tieba.post.ui.widgets.compose.PullToRefreshLayout
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -74,6 +76,7 @@ fun ConcernPage(
             lazyListState = lazyListState,
         ) {
             MyLazyColumn(
+                contentPadding = PaddingValues(bottom = LocalFloatingFeedClearance.current),
                 state = lazyListState,
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth(),
