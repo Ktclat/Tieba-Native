@@ -88,7 +88,7 @@ internal class SearchPartialChangeProducer(private val suggestionsFor: (String) 
                 SearchUiIntent.Init -> emit(SearchPartialChange.HistoryLoaded(loadHistory()))
                 is SearchUiIntent.SubmitKeyword -> {
                     val keyword = intent.keyword.trim()
-                    if (keyword.isNotEmpty() && SearchHistory(keyword).saveOrUpdate("content = ?", keyword)) {
+                    if (keyword.isNotEmpty() && saveHistory(keyword)) {
                         emit(SearchPartialChange.HistoryLoaded(loadHistory()))
                     }
                 }
@@ -111,6 +111,13 @@ internal class SearchPartialChangeProducer(private val suggestionsFor: (String) 
                 else -> Unit
             }
         }
+
+    private fun saveHistory(keyword: String): Boolean = synchronized(SearchHistory::class.java) {
+        val latest = LitePal.select("timestamp").order("timestamp DESC").limit(1)
+            .find<SearchHistory>().firstOrNull()?.timestamp ?: 0L
+        val timestamp = maxOf(System.currentTimeMillis(), latest + 1)
+        SearchHistory(keyword, timestamp).saveOrUpdate("content = ?", keyword)
+    }
 
     private fun loadHistory() = LitePal.order("timestamp DESC, id DESC").find<SearchHistory>()
 }

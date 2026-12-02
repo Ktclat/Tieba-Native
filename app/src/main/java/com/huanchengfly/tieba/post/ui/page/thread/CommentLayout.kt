@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.huanchengfly.tieba.post.R
@@ -64,7 +65,7 @@ internal fun FloorDivider(previous: Post?, current: Post) {
 internal fun CommentDivider(horizontalInset: Dp) {
     HorizontalDivider(
         modifier = Modifier.padding(horizontal = horizontalInset),
-        thickness = Dp.Hairline,
+        thickness = with(LocalDensity.current) { 1.toDp() },
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
     )
 }
