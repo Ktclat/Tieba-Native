@@ -1,6 +1,5 @@
 package com.huanchengfly.tieba.post.ui.page.main
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -133,14 +132,11 @@ internal fun MainNavigationBarSlot(
     navigationInsets: WindowInsets = WindowInsets.navigationBars.union(
         WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom),
     ),
-    floating: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val show by remember(state) { derivedStateOf { state.hiddenFraction < 1f } }
-    // Keep the floating toolbar, its margins, and the gesture area on one opaque surface.
-    val backdrop = if (floating) Modifier.background(MaterialTheme.colorScheme.surface) else Modifier
     Layout(
-        modifier = Modifier.fillMaxWidth().then(backdrop)
+        modifier = Modifier.fillMaxWidth()
             .windowInsetsPadding(navigationInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
             .clipToBounds(),
         content = { if (show) Box { content() } },

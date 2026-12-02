@@ -37,6 +37,8 @@ import com.huanchengfly.tieba.post.ui.utils.DevicePosture
 import com.huanchengfly.tieba.post.ui.utils.MainNavigationContentPosition
 import com.ramcosta.composedestinations.navigation.EmptyDestinationsNavigator
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -110,6 +112,7 @@ class MainNavigationBarTest {
         R.drawable.ms_notifications to R.drawable.ms_notifications_filled,
         R.drawable.ms_person to R.drawable.ms_person_filled,
     )
+    private val floatingBackdrop = Color(0xFFE5EAD9)
     private val rowLabels = listOf("帖子", "动态", "消息", "收藏")
 
     @OptIn(ExperimentalFoundationApi::class)
@@ -152,13 +155,12 @@ class MainNavigationBarTest {
                 MaterialExpressiveTheme {
                     MyScaffold(
                         modifier = Modifier.fillMaxSize().nestedScroll(scroll).observeNavigationTouch(scroll).testTag("window"),
-                        backgroundColor = MaterialTheme.colorScheme.surface,
+                        backgroundColor = if (floating) floatingBackdrop else MaterialTheme.colorScheme.surface,
                         bottomBar = {
                             SideEffect { bottomBarCompositions++ }
                             MainNavigationBarSlot(
                                 state = scroll,
                                 navigationInsets = WindowInsets(bottom = 24.dp),
-                                floating = floating,
                             ) {
                                 MainNavigationBar(
                                     currentPosition = selection.id.toInt(),
@@ -312,6 +314,9 @@ class MainNavigationBarTest {
         assertTrue(bounds.zipWithNext().all { (left, right) -> left.right <= right.left })
         compose.captureReviewImage(view, "nav-floating.png")
         assertIndicatorSurroundsIconAndLabel("nav-floating.png")
+        val gapY = (initial.bottom + 8.dp).value.toInt()
+        val gapX = ((initial.left + initial.right).value / 2f).toInt()
+        assertEquals(floatingBackdrop.toArgb(), screenshotPixel("nav-floating.png", gapX, gapY))
 
         buttons[1].performTouchInput { click() }.assertIsSelected()
         buttons[1].performTouchInput { swipe(center, center + Offset(width * 1.2f, 0f), 400) }

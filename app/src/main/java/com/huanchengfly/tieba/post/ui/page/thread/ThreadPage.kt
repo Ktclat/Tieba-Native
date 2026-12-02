@@ -8,6 +8,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -33,17 +34,17 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
@@ -74,9 +75,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -122,6 +125,7 @@ import com.huanchengfly.tieba.post.ui.common.PbContentText
 import com.huanchengfly.tieba.post.ui.common.ProvideCommentLinkColor
 import com.huanchengfly.tieba.post.ui.page.thread.tabs.LocalThreadTabs
 import com.huanchengfly.tieba.post.ui.page.thread.tabs.ThreadTab
+import com.huanchengfly.tieba.post.ui.page.main.MainNavigationScrollState
 import com.huanchengfly.tieba.post.ui.page.thread.tabs.ThreadTabsButton
 import com.huanchengfly.tieba.post.ui.page.thread.tabs.TrackThreadTab
 import com.huanchengfly.tieba.post.ui.page.thread.tabs.threadTabAnchorIndex
@@ -956,6 +960,7 @@ fun ThreadPage(
 
     val showReplyAction = !context.appPreferences.hideReply
     val liftActions = context.appPreferences.liftUpBottomBar
+    val actionScroll = rememberThreadActionScroll(threadId)
     ProvideNavigator(navigator = navigator) {
         MyScaffold(
             snackbarHostState = snackbarHostState,
@@ -983,6 +988,7 @@ fun ThreadPage(
                 if (!isEmpty) ThreadFloatingActions(
                     showReply = showReplyAction,
                     liftActions = liftActions,
+                    scroll = actionScroll,
                     signedIn = currentAccount != null,
                     onClickReply = {
                         openReply(
@@ -1015,6 +1021,7 @@ fun ThreadPage(
                 ModalBottomSheet(
                     onDismissRequest = { menuOpen = false },
                     sheetState = bottomSheetState,
+                    dragHandle = { ThreadMenuDragHandle() },
                 ) {
                     ThreadMenu(
                         isSeeLz = isSeeLz,
@@ -1126,7 +1133,7 @@ fun ThreadPage(
                 }
             }
             StateScreen(
-                modifier = Modifier.fillMaxSize().padding(paddingValues).navigationBarsPadding(),
+                modifier = Modifier.fillMaxSize().padding(paddingValues).navigationBarsPadding().nestedScroll(actionScroll),
                 isEmpty = isEmpty,
                 isError = isError,
                 isLoading = isRefreshing,
@@ -1406,8 +1413,14 @@ internal fun ThreadTopBar(
         actions = {
             actions()
             if (onMore != null) {
-                FilledTonalIconButton(onClick = onMore, shapes = IconButtonDefaults.shapes()) {
-                    Icon(ImageVector.vectorResource(R.drawable.ms_more_vert), stringResource(R.string.btn_more))
+                IconButton(onClick = onMore, shapes = IconButtonDefaults.shapes()) {
+                    ThreadToolbarActionFrame {
+                        Icon(
+                            ImageVector.vectorResource(R.drawable.ms_more_vert),
+                            stringResource(R.string.btn_more),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
             }
         },
@@ -1462,14 +1475,19 @@ internal fun ThreadRepliesHeader(replyCount: Int, seeLz: Boolean, onFilterChange
     }
 }
 
-private val threadLikeSize = 48.dp
-private val threadReplySize = 56.dp
+private val threadActionSize = 48.dp
 private val threadActionSpacing = 8.dp
 private val threadActionLift = 16.dp
 
 internal fun threadActionsClearance(showReply: Boolean, liftActions: Boolean = false): Dp =
-    threadLikeSize + (if (showReply) threadActionSpacing + threadReplySize else 0.dp) +
+    threadActionSize + (if (showReply) threadActionSpacing + threadActionSize else 0.dp) +
         (if (liftActions) threadActionLift else 0.dp) + 24.dp
+
+@Composable
+internal fun rememberThreadActionScroll(threadId: Long): MainNavigationScrollState {
+    val distance = with(LocalDensity.current) { 112.dp.toPx() }
+    return remember(threadId, distance) { MainNavigationScrollState(distance) }
+}
 
 @Composable
 internal fun ThreadFloatingActions(
@@ -1480,16 +1498,26 @@ internal fun ThreadFloatingActions(
     agreeNum: Long = 0,
     showReply: Boolean = true,
     liftActions: Boolean = false,
+    scroll: MainNavigationScrollState? = null,
 ) {
+    val visible by remember(scroll) { derivedStateOf { scroll == null || scroll.hiddenFraction < 1f } }
+    if (!visible) return
     val colors = MaterialTheme.colorScheme
     Column(
-        modifier = Modifier.navigationBarsPadding().padding(bottom = if (liftActions) threadActionLift else 0.dp),
+        modifier = Modifier
+            .graphicsLayer {
+                val fraction = scroll?.hiddenFraction ?: 0f
+                translationY = (size.height + 16.dp.toPx()) * fraction
+                alpha = ((1f - fraction) * 4f).coerceAtMost(1f)
+            }
+            .navigationBarsPadding()
+            .padding(bottom = if (liftActions) threadActionLift else 0.dp),
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(threadActionSpacing),
     ) {
         SmallFloatingActionButton(
             onClick = onAgree,
-            modifier = Modifier.size(threadLikeSize).testTag("thread-like-action").semantics { selected = hasAgreed },
+            modifier = Modifier.size(threadActionSize).testTag("thread-like-action").semantics { selected = hasAgreed },
             containerColor = if (hasAgreed) colors.primaryContainer else colors.secondaryContainer,
             contentColor = if (hasAgreed) colors.onPrimaryContainer else colors.onSecondaryContainer,
         ) {
@@ -1505,10 +1533,11 @@ internal fun ThreadFloatingActions(
             }
         }
         if (showReply) {
-            FloatingActionButton(onClick = onClickReply, modifier = Modifier.size(threadReplySize)) {
+            SmallFloatingActionButton(onClick = onClickReply, modifier = Modifier.size(threadActionSize)) {
                 Icon(
                     ImageVector.vectorResource(R.drawable.ms_edit),
                     contentDescription = stringResource(if (signedIn) R.string.tip_reply_thread else R.string.login_to_reply),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -1897,6 +1926,14 @@ internal fun SubPostItem(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ThreadMenuDragHandle() {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+        BottomSheetDefaults.DragHandle(width = maxWidth * .25f, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
 @Composable
 internal fun ThreadMenu(
     isSeeLz: Boolean,
@@ -1920,14 +1957,6 @@ internal fun ThreadMenu(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Spacer(
-            modifier = Modifier
-                .padding(horizontal = 16.dp)
-                .height(4.dp)
-                .fillMaxWidth(0.25f)
-                .clip(RoundedCornerShape(100))
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-        )
         VerticalGrid(
             column = 2,
             verticalArrangement = Arrangement.spacedBy(16.dp),

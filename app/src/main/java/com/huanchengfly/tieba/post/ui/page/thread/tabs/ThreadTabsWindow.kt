@@ -3,7 +3,6 @@
 package com.huanchengfly.tieba.post.ui.page.thread.tabs
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,15 +11,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -28,7 +24,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -70,6 +65,7 @@ import com.huanchengfly.tieba.post.collectPreferenceAsState
 import com.huanchengfly.tieba.post.dataStore
 import com.huanchengfly.tieba.post.ui.common.LocalContentBlockRules
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
+import com.huanchengfly.tieba.post.ui.page.thread.ThreadToolbarActionFrame
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 
 internal val ThreadTabsLayoutKey = stringPreferencesKey("threadTabsLayout")
@@ -95,12 +91,7 @@ internal fun ThreadTabsButton(
         shapes = IconButtonDefaults.shapes(),
         modifier = modifier.testTag("thread-tabs-open").semantics { contentDescription = description },
     ) {
-        Box(
-            modifier = Modifier.heightIn(min = 23.dp).widthIn(min = 23.dp)
-                .border(1.7.dp, LocalContentColor.current, RoundedCornerShape(6.dp))
-                .padding(horizontal = 3.dp),
-            contentAlignment = Alignment.Center,
-        ) {
+        ThreadToolbarActionFrame {
             Text(
                 if (count > 99) "99+" else count.toString(),
                 style = MaterialTheme.typography.labelMedium,
