@@ -132,9 +132,14 @@ class ThreadDiscussionLayoutTest {
                 TiebaLiteTheme {
                     CompositionLocalProvider(LocalDensity provides Density(density, font)) {
                         ProvideNavigator(navigator) {
-                            MyScaffold(bottomBar = {
-                                if (opened == null) ThreadBottomBar(User().wrapImmutable(), {}, {}, { menu = true }, agreeNum = 18)
-                            }) { padding ->
+                            MyScaffold(
+                                topBar = {
+                                    if (opened == null) ThreadTopBar(null, {}, {}, onMore = { menu = true })
+                                },
+                                floatingActionButton = {
+                                    if (opened == null) ThreadFloatingActions(false, {}, {}, agreeNum = 18)
+                                },
+                            ) { padding ->
                                 if (menu) {
                                     ThreadMenu(
                                         isSeeLz = filter, isCollected = false, isImmersiveMode = false, isDesc = desc,

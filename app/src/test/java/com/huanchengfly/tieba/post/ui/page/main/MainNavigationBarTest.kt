@@ -158,6 +158,7 @@ class MainNavigationBarTest {
                             MainNavigationBarSlot(
                                 state = scroll,
                                 navigationInsets = WindowInsets(bottom = 24.dp),
+                                floating = floating,
                             ) {
                                 MainNavigationBar(
                                     currentPosition = selection.id.toInt(),
@@ -322,6 +323,11 @@ class MainNavigationBarTest {
         assertEquals(initial.width, partial.width)
         assertEquals(initial.height, partial.height)
         assertTrue(partial.top > initial.top)
+        assertTrue(feed.fetchSemanticsNode().boundsInRoot.bottom <= partial.top.value)
+        feed.performScrollToIndex(49)
+        val lastPost = compose.onNodeWithText("${rowLabels[2]} 50").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(lastPost.bottom <= bar.getUnclippedBoundsInRoot().top)
+        feed.performScrollToIndex(0)
         dragFeed(-220f)
         bar.assertDoesNotExist()
         assertEquals(window.bottom - 24.dp, feed.getUnclippedBoundsInRoot().bottom)

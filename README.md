@@ -1,7 +1,6 @@
 # Tieba Native
 
-基于 [HuanCheng65/TiebaLite](https://github.com/HuanCheng65/TiebaLite)
-的 Kotlin + Jetpack Compose 原生 Android 贴吧客户端改造版。
+使用 Kotlin 和 Jetpack Compose 开发的原生 Android 贴吧客户端，基于 TiebaLite 4.0-dev。 [Tieba Native 仓库](https://github.com/Ktclat/Tieba-Native)
 
 > 非官方贴吧客户端。基于上游 4.0-dev 分支改造。
 > 继承原项目说明：**本软件及源码仅供学习交流使用，严禁用于商业用途。**
@@ -22,7 +21,7 @@
 - Compose 使用 Google 的 MaterialExpressiveTheme，原生 Activity 使用 Material Components 的 Expressive 主题。在「我 → 主题选择」可选预设颜色或输入 HEX。Android 12 及以上还可开启「跟随系统壁纸」，浅色和深色界面都会使用系统配色。
 - 帖子与评论以留白分组，赞在对应作者行右侧。楼中楼把作者、回复对象和正文紧凑排列，发送时间和 IP 属地另行显示。有用户 ID 的回复对象可打开主页，纯文字名字按原文显示。
 - 帖子与楼中楼按作者 ID 补全接口返回的头像。打开帖子可评论主题、回复楼层或指定某条楼中楼。游客可从评论入口登录，发送失败可在原处修改草稿并重试。
-- 评论布局参照 [TiebaLite 4.0-dev 的帖子页](https://github.com/HuanCheng65/TiebaLite/blob/9295d1b5dfc52261dffeb7b34afae8f3ca00fdd9/app/src/main/java/com/huanchengfly/tieba/post/ui/page/thread/ThreadPage.kt#L1848-L1982) 和[楼中楼详情](https://github.com/HuanCheng65/TiebaLite/blob/9295d1b5dfc52261dffeb7b34afae8f3ca00fdd9/app/src/main/java/com/huanchengfly/tieba/post/ui/page/subposts/SubPostsPage.kt#L635-L692)。
+- 帖子页右下角纵排显示点赞和回复两个按钮，更多菜单在右上角。可继续滚动，让末尾的回复移到按钮上方。
 - 最低 API 26，编译/目标 API 35；AGP 8.6.1、Gradle 8.7、JDK 17
 - 修复贴吧加载成功仍显示加载中、缓存串页和缺失作者信息处理
 - 删除 ViewModel 中可能含私人数据的日志
@@ -40,7 +39,7 @@
 
 ## 上游协议、署名及修改说明
 
-- 原项目：[HuanCheng65/TiebaLite](https://github.com/HuanCheng65/TiebaLite)
+- 上游原作者及项目为 HuanCheng65 / TiebaLite
 - 上游基线：4.0-dev，保留完整代码、资源、协议定义和原许可证
 - 开源协议：GNU GPL-3.0，见 [LICENSE](LICENSE)，修改部分继续以 GPL-3.0 开源
 - [上游原始 README 完整副本](UPSTREAM_README.md)，保留上游非商业用途声明

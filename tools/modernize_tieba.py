@@ -187,8 +187,7 @@ upstream_readme = (ROOT / "README.md").read_text(encoding="utf-8")
 (ROOT / "UPSTREAM_README.md").write_text(upstream_readme, encoding="utf-8")
 (ROOT / "README.md").write_text("""# Tieba Native
 
-基于 [HuanCheng65/TiebaLite](https://github.com/HuanCheng65/TiebaLite)
-的 Kotlin + Jetpack Compose 原生 Android 贴吧客户端改造版。
+使用 Kotlin 和 Jetpack Compose 开发的原生 Android 贴吧客户端，基于 TiebaLite 4.0-dev。 [Tieba Native 仓库](https://github.com/Ktclat/Tieba-Native)
 
 > 非官方贴吧客户端。基于上游 4.0-dev 分支改造。
 > 继承原项目说明：**本软件及源码仅供学习交流使用，严禁用于商业用途。**
@@ -214,7 +213,7 @@ Android Studio 打开根目录，配置 JDK 17 和 Android SDK 35。
 
 ## 上游协议、署名及修改说明
 
-- 原项目：[HuanCheng65/TiebaLite](https://github.com/HuanCheng65/TiebaLite)
+- 上游原作者及项目为 HuanCheng65 / TiebaLite
 - 上游基线：4.0-dev，保留完整代码、资源、协议定义和原许可证
 - 开源协议：GNU GPL-3.0，见 [LICENSE](LICENSE)，修改部分继续以 GPL-3.0 开源
 - [上游原始 README 完整副本](UPSTREAM_README.md)，保留上游非商业用途声明

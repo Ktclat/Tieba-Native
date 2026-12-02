@@ -34,8 +34,6 @@ import com.huanchengfly.tieba.post.*
 import com.huanchengfly.tieba.post.App.Companion.translucentBackground
 import com.huanchengfly.tieba.post.adapters.TranslucentThemeColorAdapter
 import com.huanchengfly.tieba.post.adapters.WallpaperAdapter
-import com.huanchengfly.tieba.post.api.LiteApi
-import com.huanchengfly.tieba.post.api.retrofit.doIfSuccess
 import com.huanchengfly.tieba.post.components.MyLinearLayoutManager
 import com.huanchengfly.tieba.post.components.dialogs.showThemeColorPicker
 import com.huanchengfly.tieba.post.components.dividers.HorizontalSpacesDecoration
@@ -48,11 +46,8 @@ import com.huanchengfly.tieba.post.utils.ThemeUtil.TRANSLUCENT_THEME_LIGHT
 import com.yalantis.ucrop.UCrop
 import java.io.File
 import kotlin.math.roundToInt
-import kotlinx.coroutines.Dispatchers.IO
-import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 class TranslucentThemeActivity : BaseActivity(), View.OnClickListener {
     private var previewJob: Job? = null
@@ -256,8 +251,7 @@ class TranslucentThemeActivity : BaseActivity(), View.OnClickListener {
         ).forEach {
             it.setOnClickListener(this@TranslucentThemeActivity)
         }
-        wallpapers =
-            CacheUtil.getCache(this, "recommend_wallpapers", List::class.java) as List<String>?
+        wallpapers = resources.getStringArray(R.array.recommended_wallpapers).asList()
         colorTheme.bindThemeMode(appPreferences.translucentBackgroundTheme == TRANSLUCENT_THEME_DARK) { dark ->
             appPreferences.translucentBackgroundTheme = if (dark) TRANSLUCENT_THEME_DARK else TRANSLUCENT_THEME_LIGHT
         }
@@ -338,18 +332,6 @@ class TranslucentThemeActivity : BaseActivity(), View.OnClickListener {
             bottomSheetBehavior.state = BottomSheetBehavior.STATE_COLLAPSED
         }
         refreshBackground()
-        fetchWallpapers()
-    }
-
-    private fun fetchWallpapers() {
-        launch(IO + job) {
-            LiteApi.instance
-                .wallpapersAsync()
-                .doIfSuccess {
-                    CacheUtil.putCache(this@TranslucentThemeActivity, "recommend_wallpapers", it)
-                    withContext(Main.immediate) { wallpapers = it }
-                }
-        }
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {

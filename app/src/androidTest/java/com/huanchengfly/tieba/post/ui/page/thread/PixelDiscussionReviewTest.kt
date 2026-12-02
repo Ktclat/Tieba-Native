@@ -6,11 +6,13 @@ import android.net.Uri
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -27,6 +29,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -37,7 +40,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.huanchengfly.tieba.post.MainActivityV2
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.api.models.protos.SimpleForum
-import com.huanchengfly.tieba.post.api.models.protos.User
 import com.huanchengfly.tieba.post.api.models.protos.contentRenders
 import com.huanchengfly.tieba.post.api.models.protos.subPosts
 import com.huanchengfly.tieba.post.arch.BaseComposeActivity.Companion.LocalWindowSizeClass
@@ -54,6 +56,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.MyLazyColumn
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
 import com.ramcosta.composedestinations.navigation.EmptyDestinationsNavigator
 import kotlinx.collections.immutable.toImmutableList
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -65,6 +68,8 @@ class PixelDiscussionReviewTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivityV2>()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val target get() = instrumentation.targetContext
+    private var menuClicks = 0
+    private var replyClicks = 0
 
     private fun picture(name: String): PicContentRender {
         val file = File(target.cacheDir, "$name.png")
@@ -88,7 +93,23 @@ class PixelDiscussionReviewTest {
             }
         }
         compose.onNodeWithText(DiscussionSample.topicTitle).assertIsDisplayed()
+        val replyAction = compose.onNodeWithContentDescription(target.getString(R.string.login_to_reply))
+        val likeAction = compose.onNodeWithTag("thread-like-action")
+        val menuAction = compose.onNodeWithContentDescription(target.getString(R.string.btn_more))
+        val replyBounds = replyAction.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val likeBounds = likeAction.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val menuBounds = menuAction.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(likeBounds.bottom <= replyBounds.top && menuBounds.bottom < likeBounds.top)
+        assertTrue(kotlin.math.abs(likeBounds.right - replyBounds.right) < 1f)
+        likeAction.performClick().assertIsSelected()
+        menuAction.performClick()
+        replyAction.performClick()
+        compose.runOnIdle { assertTrue(menuClicks == 1 && replyClicks == 1) }
         capture("discussion-topic", Color.rgb(165, 83, 50))
+        compose.onNodeWithTag("discussion").performScrollToIndex(3)
+        val end = compose.onNodeWithTag("discussion-last-row").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(end.bottom <= likeAction.fetchSemanticsNode().boundsInRoot.top)
+        compose.onNodeWithTag("discussion").performScrollToIndex(0)
 
         val onlyAuthor = compose.onNode(hasText(target.getString(R.string.title_see_lz)) and hasClickAction())
         onlyAuthor.performClick().assertIsSelected()
@@ -137,20 +158,33 @@ class PixelDiscussionReviewTest {
         val floor = DiscussionSample.floor
         var onlyAuthor by remember { mutableStateOf(false) }
         var expanded by remember { mutableStateOf(false) }
+        var agreed by remember { mutableStateOf(false) }
         val topicContent = remember { (topic.contentRenders + topicPicture).toImmutableList() }
         val floorContent = remember { (floor.contentRenders + floorPicture).toImmutableList() }
         MyScaffold(
             topBar = {
                 if (expanded) SubPostsTopBar(floor.floor, { expanded = false }, { expanded = false })
-                else ThreadTopBar(SimpleForum(name = "徒步").wrapImmutable(), {}, {})
+                else ThreadTopBar(SimpleForum(name = "徒步").wrapImmutable(), {}, {}, onMore = { menuClicks++ })
             },
             bottomBar = {
                 if (expanded) ReplyPrompt(false, null, {}, Modifier.navigationBarsPadding().padding(horizontal = 12.dp))
-                else ThreadBottomBar(User().wrapImmutable(), {}, {}, {}, agreeNum = 18)
+            },
+            floatingActionButton = {
+                if (!expanded) ThreadFloatingActions(
+                    signedIn = false,
+                    onClickReply = { replyClicks++ },
+                    onAgree = { agreed = !agreed },
+                    hasAgreed = agreed,
+                    agreeNum = if (agreed) 19 else 18,
+                )
             },
         ) { padding ->
             key(expanded) {
-                MyLazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(padding).testTag("discussion")) {
+                MyLazyColumn(
+                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(padding)
+                        .then(if (expanded) Modifier else Modifier.navigationBarsPadding()).testTag("discussion"),
+                    contentPadding = PaddingValues(bottom = if (expanded) 0.dp else threadActionsClearance(true)),
+                ) {
                     if (expanded) {
                         item {
                             PostCard(floor.wrapImmutable(), floorContent, showSubPosts = false, discussionRole = DiscussionRole.ParentFloor)
@@ -168,6 +202,9 @@ class PixelDiscussionReviewTest {
                         if (!onlyAuthor) item {
                             PostCard(floor.wrapImmutable(), floorContent, floor.subPosts, threadAuthorId = topic.author!!.id,
                                 onOpenSubPosts = { expanded = true }, onSubPostAgree = {})
+                        }
+                        if (!onlyAuthor) item {
+                            Text("最后一条回复", Modifier.testTag("discussion-last-row"))
                         }
                     }
                 }

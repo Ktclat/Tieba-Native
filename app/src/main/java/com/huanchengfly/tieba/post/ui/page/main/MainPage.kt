@@ -200,7 +200,7 @@ fun MainPage(
                 bottomBar = {
                     if (compact) {
                         val floating by context.dataStore.collectPreferenceAsState(FloatingNavigationBarKey, false)
-                        MainNavigationBarSlot(navScroll) {
+                        MainNavigationBarSlot(navScroll, floating = floating) {
                             MainNavigationBar(
                                 currentPosition = selectedIndex,
                                 onSelect = onSelect,

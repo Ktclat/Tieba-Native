@@ -16,17 +16,14 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -42,15 +39,17 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -79,6 +78,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
@@ -90,6 +90,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEach
@@ -953,6 +954,8 @@ fun ThreadPage(
         }
     }
 
+    val showReplyAction = !context.appPreferences.hideReply
+    val liftActions = context.appPreferences.liftUpBottomBar
     ProvideNavigator(navigator = navigator) {
         MyScaffold(
             snackbarHostState = snackbarHostState,
@@ -965,6 +968,7 @@ fun ThreadPage(
                             if (recordTabPosition) currentTab.withReadingPosition(lazyListState, firstFloor) else currentTab
                         })
                     },
+                    onMore = if (isEmpty) null else ({ menuOpen = true }),
                     onForumClick = {
                         val forumName = forum?.get { name }
                         if (forumName != null) navigator.navigate(
@@ -975,9 +979,10 @@ fun ThreadPage(
                     }
                 )
             },
-            bottomBar = {
-                if (!isEmpty) ThreadBottomBar(
-                    user = user,
+            floatingActionButton = {
+                if (!isEmpty) ThreadFloatingActions(
+                    showReply = showReplyAction,
+                    liftActions = liftActions,
                     signedIn = currentAccount != null,
                     onClickReply = {
                         openReply(
@@ -1001,7 +1006,6 @@ fun ThreadPage(
                             )
                         )
                     },
-                    onClickMore = { menuOpen = true },
                     hasAgreed = hasThreadAgreed,
                     agreeNum = threadAgreeNum,
                 )
@@ -1122,7 +1126,7 @@ fun ThreadPage(
                 }
             }
             StateScreen(
-                modifier = Modifier.fillMaxSize().padding(paddingValues),
+                modifier = Modifier.fillMaxSize().padding(paddingValues).navigationBarsPadding(),
                 isEmpty = isEmpty,
                 isError = isError,
                 isLoading = isRefreshing,
@@ -1170,7 +1174,8 @@ fun ThreadPage(
                     ) {
                         MyLazyColumn(
                             state = lazyListState,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(bottom = threadActionsClearance(showReplyAction, liftActions)),
                         ) {
                             item(key = FirstPostKey, contentType = "thread-topic") {
                                 if (firstPost != null) {
@@ -1368,6 +1373,7 @@ internal fun ThreadTopBar(
     onForumClick: () -> Unit,
     modifier: Modifier = Modifier,
     actions: @Composable () -> Unit = {},
+    onMore: (() -> Unit)? = null,
 ) {
     TitleCentredToolbar(
         title = {
@@ -1397,7 +1403,14 @@ internal fun ThreadTopBar(
         navigationIcon = {
             BackNavigationIcon(onBack)
         },
-        actions = { actions() },
+        actions = {
+            actions()
+            if (onMore != null) {
+                FilledTonalIconButton(onClick = onMore, shapes = IconButtonDefaults.shapes()) {
+                    Icon(ImageVector.vectorResource(R.drawable.ms_more_vert), stringResource(R.string.btn_more))
+                }
+            }
+        },
         modifier = modifier
     )
 }
@@ -1449,36 +1462,55 @@ internal fun ThreadRepliesHeader(replyCount: Int, seeLz: Boolean, onFilterChange
     }
 }
 
+private val threadLikeSize = 48.dp
+private val threadReplySize = 56.dp
+private val threadActionSpacing = 8.dp
+private val threadActionLift = 16.dp
+
+internal fun threadActionsClearance(showReply: Boolean, liftActions: Boolean = false): Dp =
+    threadLikeSize + (if (showReply) threadActionSpacing + threadReplySize else 0.dp) +
+        (if (liftActions) threadActionLift else 0.dp) + 24.dp
+
 @Composable
-internal fun ThreadBottomBar(
-    user: ImmutableHolder<User>,
+internal fun ThreadFloatingActions(
+    signedIn: Boolean,
     onClickReply: () -> Unit,
     onAgree: () -> Unit,
-    onClickMore: () -> Unit,
-    modifier: Modifier = Modifier,
     hasAgreed: Boolean = false,
     agreeNum: Long = 0,
-    signedIn: Boolean = user.get { is_login } == 1,
+    showReply: Boolean = true,
+    liftActions: Boolean = false,
 ) {
-    Surface(modifier = modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (!LocalContext.current.appPreferences.hideReply) {
-                    ReplyPrompt(signedIn, user.get { displayPortrait }, onClickReply, Modifier.weight(1f))
-                } else Spacer(Modifier.weight(1f))
-                PostAgreeBtn(hasAgreed, agreeNum, onClick = onAgree)
-                IconButton(onClick = onClickMore, shapes = IconButtonDefaults.shapes()) {
-                    Icon(ImageVector.vectorResource(R.drawable.ms_more_vert), contentDescription = stringResource(R.string.btn_more))
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier.navigationBarsPadding().padding(bottom = if (liftActions) threadActionLift else 0.dp),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(threadActionSpacing),
+    ) {
+        SmallFloatingActionButton(
+            onClick = onAgree,
+            modifier = Modifier.size(threadLikeSize).testTag("thread-like-action").semantics { selected = hasAgreed },
+            containerColor = if (hasAgreed) colors.primaryContainer else colors.secondaryContainer,
+            contentColor = if (hasAgreed) colors.onPrimaryContainer else colors.onSecondaryContainer,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    ImageVector.vectorResource(if (hasAgreed) R.drawable.ms_favorite_filled else R.drawable.ms_favorite),
+                    contentDescription = stringResource(R.string.title_agree),
+                    modifier = Modifier.size(20.dp),
+                )
+                if (agreeNum > 0) {
+                    Text(agreeNum.getShortNumString(), style = MaterialTheme.typography.labelSmall, maxLines = 1)
                 }
             }
-            Spacer(
-                Modifier.requiredHeightIn(min = if (LocalContext.current.appPreferences.liftUpBottomBar) 16.dp else 0.dp)
-                    .windowInsetsBottomHeight(WindowInsets.navigationBars)
-            )
+        }
+        if (showReply) {
+            FloatingActionButton(onClick = onClickReply, modifier = Modifier.size(threadReplySize)) {
+                Icon(
+                    ImageVector.vectorResource(R.drawable.ms_edit),
+                    contentDescription = stringResource(if (signedIn) R.string.tip_reply_thread else R.string.login_to_reply),
+                )
+            }
         }
     }
 }

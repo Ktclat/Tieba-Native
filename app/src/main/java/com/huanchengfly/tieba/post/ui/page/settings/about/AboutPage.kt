@@ -94,7 +94,7 @@ fun AboutPage(
                 FilledTonalButton(
                     shapes = ButtonDefaults.shapes(),
                     onClick = {
-                        launchUrl(context, navigator, "https://github.com/HuanCheng65/TiebaLite")
+                        launchUrl(context, navigator, "https://github.com/Ktclat/Tieba-Native")
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
