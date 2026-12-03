@@ -80,27 +80,20 @@ object TiebaUtil {
 
     @JvmStatic
     fun startSign(context: Context) {
-        context.appPreferences.signDay = Calendar.getInstance()[Calendar.DAY_OF_MONTH]
-//        OKSignService.enqueueWork(
-//            context,
-//            Intent()
-//                .setClassName(
-//                    context.packageName,
-//                    "${context.packageName}.services.OKSignService"
-//                )
-//                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-//                .setAction(OKSignService.ACTION_START_SIGN)
-//        )
-        ContextCompat.startForegroundService(
-            context,
-            Intent()
-                .setClassName(
-                    context.packageName,
-                    "${context.packageName}.services.OKSignService"
-                )
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .setAction(OKSignService.ACTION_START_SIGN)
-        )
+        val account = AccountUtil.getLoginInfo()
+        if (!ForumSignStatus.begin(account?.uid)) return
+        if (account == null) {
+            ForumSignStatus.publish(ForumSignProgress(null, running = false, error = context.getString(R.string.text_login_first)))
+            return
+        }
+        try {
+            ContextCompat.startForegroundService(
+                context,
+                OKSignService.startIntent(context, account.uid),
+            )
+        } catch (_: IllegalStateException) {
+            ForumSignStatus.publish(ForumSignProgress(account.uid, running = false, error = context.getString(R.string.sign_interrupted)))
+        }
     }
 
     @JvmStatic

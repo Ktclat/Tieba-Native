@@ -42,7 +42,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.utils.DateTimeUtils
 import com.huanchengfly.tieba.post.utils.StringUtil
 
-private val User.hidesCommentIdentity: Boolean get() = userhide != 0 || is_mask != 0
+internal val User.hidesCommentIdentity: Boolean get() = userhide != 0 || is_mask != 0
 
 private fun Post.visibleFloorAuthorId(): Long? {
     if (author?.hidesCommentIdentity == true) return null

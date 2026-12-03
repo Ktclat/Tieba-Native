@@ -25,6 +25,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -41,6 +43,8 @@ import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -69,6 +73,8 @@ import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.collectPreferenceAsState
 import com.huanchengfly.tieba.post.dataStore
+import com.huanchengfly.tieba.post.services.signProgressText
+import com.huanchengfly.tieba.post.utils.ForumSignStatus
 import com.huanchengfly.tieba.post.ui.models.rememberVisibleItems
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumPageDestination
@@ -177,7 +183,8 @@ private fun ForumItemMenuContent(
 @Composable
 private fun ForumItemContent(
     item: HomeUiState.Forum,
-    showAvatar: Boolean
+    showAvatar: Boolean,
+    signed: Boolean,
 ) {
     ListItem(
         headlineContent = {
@@ -192,9 +199,9 @@ private fun ForumItemContent(
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
             ) {
                 Text("Lv.${item.levelId}")
-                if (item.isSign) {
+                if (signed) {
                     Spacer(Modifier.width(4.dp))
-                    Icon(ImageVector.vectorResource(R.drawable.ms_check), stringResource(R.string.tip_signed), Modifier.size(12.dp))
+                    Icon(ImageVector.vectorResource(R.drawable.ms_check_circle), stringResource(R.string.tip_signed), Modifier.size(16.dp))
                 }
             }
         },
@@ -205,6 +212,7 @@ private fun ForumItemContent(
 @Composable
 private fun ForumItem(
     item: HomeUiState.Forum,
+    signed: Boolean,
     showAvatar: Boolean,
     onClick: (HomeUiState.Forum) -> Unit,
     onUnfollow: (HomeUiState.Forum) -> Unit,
@@ -232,7 +240,7 @@ private fun ForumItem(
             onClick(item)
         }
     ) {
-        ForumItemContent(item = item, showAvatar = showAvatar)
+        ForumItemContent(item = item, showAvatar = showAvatar, signed = signed)
     }
 }
 
@@ -246,6 +254,13 @@ fun HomePage(
     val context = LocalContext.current
     val navigator = LocalNavigator.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val accountId = account?.uid
+    val signedForums = key(accountId) {
+        if (accountId == null) emptySet() else {
+            val recorded = remember(context, accountId) { ForumSignStatus.signedForums(context, accountId) }
+            recorded.collectAsStateWithLifecycle(initialValue = emptySet()).value
+        }
+    }
     val forums = rememberVisibleItems(state.forums) { blocksForum(it.forumName) }
     val topForums = rememberVisibleItems(state.topForums) { blocksForum(it.forumName) }
     val historyForums = rememberVisibleItems(state.historyForums) { blocksForum(it.data) }
@@ -266,6 +281,38 @@ fun HomePage(
     val gridCells = remember(listSingle) { if (listSingle) GridCells.Fixed(1) else GridCells.Adaptive(180.dp) }
 
     val active = LocalShouldLoad.current
+    val signProgress by ForumSignStatus.progress.collectAsStateWithLifecycle()
+    var showSignProgress by rememberSaveable(accountId) { mutableStateOf(false) }
+    LaunchedEffect(active, accountId) {
+        if (active && accountId != null) ForumSignStatus.fetchServerStatus(context, accountId)
+    }
+    signProgress?.takeIf { showSignProgress && it.accountId == accountId }?.let { progress ->
+        AlertDialog(
+            onDismissRequest = { showSignProgress = false },
+            title = { Text(stringResource(R.string.title_oksign)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (progress.running) {
+                        val total = progress.total
+                        if (total == null || total == 0) {
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                        } else {
+                            LinearProgressIndicator(
+                                progress = { progress.processed.toFloat() / total },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                    Text(context.signProgressText(progress))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSignProgress = false }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.btn_close))
+                }
+            },
+        )
+    }
     if (active) {
         onGlobalEvent<GlobalEvent.Refresh>(
             filter = { it.key == "home" }
@@ -311,7 +358,11 @@ fun HomePage(
                         icon = ImageVector.vectorResource(id = R.drawable.ms_event_available),
                         contentDescription = stringResource(id = R.string.title_oksign)
                     ) {
-                        TiebaUtil.startSign(context)
+                        if (accountId == null) navigator.navigate(LoginPageDestination)
+                        else {
+                            showSignProgress = true
+                            TiebaUtil.startSign(context)
+                        }
                     }
                     ActionItem(
                         icon = ImageVector.vectorResource(R.drawable.ms_view_agenda),
@@ -425,7 +476,8 @@ fun HomePage(
                             ) { item ->
                                 ForumItem(
                                     item,
-                                    listSingle,
+                                    signed = item.isSign || item.forumId in signedForums,
+                                    showAvatar = listSingle,
                                     onClick = {
                                         navigator.navigate(ForumPageDestination(it.forumName))
                                     },
@@ -459,7 +511,8 @@ fun HomePage(
                         ) { item ->
                             ForumItem(
                                 item,
-                                listSingle,
+                                signed = item.isSign || item.forumId in signedForums,
+                                showAvatar = listSingle,
                                 onClick = {
                                     navigator.navigate(ForumPageDestination(it.forumName))
                                 },

@@ -80,10 +80,10 @@ class MainLaunchThemeTest {
         ).icon
 
         assertEquals(R.mipmap.ic_launcher_new, entryIcon(LauncherIcons.NEW_ICON))
-        assertEquals(R.mipmap.ic_launcher, entryIcon(LauncherIcons.OLD_ICON))
+        assertEquals(R.mipmap.ic_launcher_classic, entryIcon(LauncherIcons.OLD_ICON))
 
         val newIcon = app.getDrawable(R.mipmap.ic_launcher_new) as AdaptiveIconDrawable
-        val classicIcon = app.getDrawable(R.mipmap.ic_launcher) as AdaptiveIconDrawable
+        val classicIcon = app.getDrawable(R.mipmap.ic_launcher_classic) as AdaptiveIconDrawable
         assertEquals(Color.parseColor("#253DA8"), (newIcon.background as ColorDrawable).color)
         assertEquals(Color.parseColor("#DCE6FD"), (classicIcon.background as ColorDrawable).color)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

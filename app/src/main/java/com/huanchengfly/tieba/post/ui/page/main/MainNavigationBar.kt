@@ -73,6 +73,11 @@ internal class MainNavigationScrollState(private val scrollRangePx: Float) : Nes
     val bufferedHeightPx: Int get() =
         if (moving && hiddenFraction > 0f && hiddenFraction < 1f) visibleBarHeightPx else 0
 
+    fun reveal() {
+        hiddenFraction = 0f
+        moving = false
+    }
+
     fun pointerPressed(pressed: Boolean) {
         pointerDown = pressed
         if (!pressed && !flinging) moving = false

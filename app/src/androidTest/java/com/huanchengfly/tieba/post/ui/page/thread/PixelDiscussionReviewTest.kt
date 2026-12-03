@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -32,7 +34,10 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -62,6 +67,7 @@ import com.huanchengfly.tieba.post.ui.page.subposts.SubPostsTopBar
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyLazyColumn
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
 import com.ramcosta.composedestinations.navigation.EmptyDestinationsNavigator
+import kotlinx.coroutines.launch
 import kotlinx.collections.immutable.toImmutableList
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -76,6 +82,8 @@ class PixelDiscussionReviewTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val target get() = instrumentation.targetContext
     private var replyClicks = 0
+    private var nestedReplyClicks = 0
+    private var authorVisits = 0
 
     private fun picture(name: String): PicContentRender {
         val file = File(target.cacheDir, "$name.png")
@@ -100,17 +108,21 @@ class PixelDiscussionReviewTest {
         }
         compose.onNodeWithText(DiscussionSample.topicTitle).assertIsDisplayed()
         val replyAction = compose.onNodeWithContentDescription(target.getString(R.string.login_to_reply))
-        val likeAction = compose.onNodeWithTag("thread-like-action")
+        val returnAction = compose.onNodeWithContentDescription(target.getString(R.string.thread_return_to_topic))
         val menuAction = compose.onNodeWithContentDescription(target.getString(R.string.btn_more))
         val replyBounds = replyAction.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val likeBounds = likeAction.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val returnBounds = returnAction.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val menuBounds = menuAction.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        assertTrue(likeBounds.bottom <= replyBounds.top && menuBounds.bottom < likeBounds.top)
-        assertTrue(abs(likeBounds.right - replyBounds.right) < 1f)
-        assertTrue(abs(likeBounds.width - replyBounds.width) < 1f)
-        assertTrue(abs(likeBounds.height - replyBounds.height) < 1f)
-        likeAction.performClick().assertIsSelected()
+        assertTrue(returnBounds.bottom <= replyBounds.top && menuBounds.bottom < returnBounds.top)
+        assertTrue(abs(returnBounds.right - replyBounds.right) < 1f)
+        assertTrue(abs(returnBounds.width - replyBounds.width) < 1f)
+        assertTrue(abs(returnBounds.height - replyBounds.height) < 1f)
         menuAction.performClick()
+        compose.onNode(
+            hasText(target.getString(R.string.title_see_lz)) and hasAnyAncestor(hasTestTag("thread-menu"))
+        ).assertDoesNotExist()
+        compose.onNodeWithText(target.getString(R.string.title_agree) + " 18").performClick()
+        compose.onNodeWithText(target.getString(R.string.thread_liked) + " 19").assertIsDisplayed()
         val copyLink = compose.onNodeWithText(target.getString(R.string.title_copy_link)).assertIsDisplayed()
         compose.capturePhoneReview("discussion-menu")
         copyLink.performClick()
@@ -119,17 +131,20 @@ class PixelDiscussionReviewTest {
         capture("discussion-topic", Color.rgb(165, 83, 50))
         compose.onNodeWithTag("discussion").performScrollToIndex(3)
         val end = compose.onNodeWithTag("discussion-last-row").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        assertTrue(end.bottom <= likeAction.fetchSemanticsNode().boundsInRoot.top)
+        assertTrue(end.bottom <= returnAction.fetchSemanticsNode().boundsInRoot.top)
         val list = compose.onNodeWithTag("discussion")
         list.performScrollToIndex(0)
         list.performTouchInput { swipeUp() }
-        likeAction.assertDoesNotExist()
+        returnAction.assertIsDisplayed()
         replyAction.assertDoesNotExist()
         compose.capturePhoneReview("discussion-actions-hidden")
         list.performTouchInput { swipeDown() }
-        likeAction.assertIsDisplayed()
+        returnAction.assertIsDisplayed()
         replyAction.assertIsDisplayed()
-        list.performScrollToIndex(0)
+        returnAction.performClick()
+        compose.onNodeWithText(DiscussionSample.topicTitle).assertIsDisplayed()
+        list.performTouchInput { swipeRight(startX = width * 0.2f, endX = width * 0.8f) }
+        compose.runOnIdle { assertTrue(authorVisits == 1) }
 
         val onlyAuthor = compose.onNode(hasText(target.getString(R.string.title_see_lz)) and hasClickAction())
         onlyAuthor.performClick().assertIsSelected()
@@ -143,6 +158,8 @@ class PixelDiscussionReviewTest {
         // A physical tap on the body bubbles to the production reply preview's clickable parent.
         firstReply.performTouchInput { click() }
         compose.onNodeWithText(target.getString(R.string.title_sub_posts_header, DiscussionSample.children.size)).assertIsDisplayed()
+        replyAction.assertIsDisplayed().performClick()
+        compose.runOnIdle { assertTrue(nestedReplyClicks == 1) }
         capture("discussion-expanded", Color.rgb(36, 75, 71))
     }
 
@@ -188,12 +205,15 @@ class PixelDiscussionReviewTest {
                 dragHandle = { ThreadMenuDragHandle() },
             ) {
                 ThreadMenu(
-                    isSeeLz = onlyAuthor, isCollected = false, isImmersiveMode = false, isDesc = false, canDelete = { false },
-                    onSeeLzClick = {}, onCollectClick = {}, onImmersiveModeClick = {}, onDescClick = {}, onJumpPageClick = {},
+                    hasAgreed = agreed, agreeNum = if (agreed) 19 else 18, isCollected = false, isImmersiveMode = false, isDesc = false, canDelete = { false },
+                    onAgree = { agreed = !agreed }, onCollectClick = {}, onImmersiveModeClick = {}, onDescClick = {}, onJumpPageClick = {},
                     onShareClick = {}, onCopyLinkClick = { menuOpen = false }, onReportClick = {}, onDeleteClick = {},
+                    modifier = Modifier.testTag("thread-menu"),
                 )
             }
         }
+        val listState = key(expanded) { rememberLazyListState() }
+        val scope = rememberCoroutineScope()
         val topicContent = remember { (topic.contentRenders + topicPicture).toImmutableList() }
         val floorContent = remember { (floor.contentRenders + floorPicture).toImmutableList() }
         MyScaffold(
@@ -201,26 +221,24 @@ class PixelDiscussionReviewTest {
                 if (expanded) SubPostsTopBar(floor.floor, { expanded = false }, { expanded = false })
                 else ThreadTopBar(SimpleForum(name = "徒步").wrapImmutable(), {}, {}, onMore = { menuOpen = true })
             },
-            bottomBar = {
-                if (expanded) ReplyPrompt(false, null, {}, Modifier.navigationBarsPadding().padding(horizontal = 12.dp))
-            },
             floatingActionButton = {
-                if (!expanded) ThreadFloatingActions(
+                ThreadFloatingActions(
                     signedIn = false,
-                    onClickReply = { replyClicks++ },
-                    onAgree = { agreed = !agreed },
-                    hasAgreed = agreed,
-                    scroll = hideActions,
-                    agreeNum = if (agreed) 19 else 18,
+                    onClickReply = if (expanded) ({ nestedReplyClicks++ }) else ({ replyClicks++ }),
+                    onReturnToTopic = if (expanded) null else ({ scope.launch { listState.scrollToItem(0) } }),
+                    scroll = if (expanded) null else hideActions,
                 )
             },
         ) { padding ->
             key(expanded) {
                 MyLazyColumn(
                     Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(padding)
-                        .then(if (expanded) Modifier else Modifier.navigationBarsPadding().nestedScroll(hideActions))
+                        .navigationBarsPadding()
+                        .then(if (expanded) Modifier else Modifier.nestedScroll(hideActions)
+                            .swipeToThreadAuthor(requireNotNull(topic.author).id) { authorVisits++ })
                         .testTag("discussion"),
-                    contentPadding = PaddingValues(bottom = if (expanded) 0.dp else threadActionsClearance(true)),
+                    state = listState,
+                    contentPadding = PaddingValues(bottom = threadActionsClearance(true, !expanded)),
                 ) {
                     if (expanded) {
                         item {

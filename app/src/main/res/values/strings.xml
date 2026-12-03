@@ -1,4 +1,12 @@
 <resources>
+    <string name="sign_loading_forums">正在读取签到状态…</string>
+    <string name="sign_progress_count">已处理 %1$d / %2$d 个吧</string>
+    <string name="sign_result_count">已签到 %1$d 个吧，未完成 %2$d 个</string>
+    <string name="sign_interrupted">签到已中断，请回到首页重试</string>
+    <string name="thread_return_to_topic">回到主帖</string>
+    <string name="thread_liked">已点赞</string>
+    <string name="thread_swipe_author_title">右滑打开楼主主页</string>
+    <string name="thread_swipe_author_summary">在帖子内容内向右滑动查看楼主，屏幕边缘仍用于系统返回</string>
     <string name="app_name">Tieba Native</string>
     <string name="notification_guest_title">登录后查看消息</string>
     <string name="notification_guest_summary">回复和提到你的消息会显示在这里。</string>
@@ -526,8 +534,6 @@
     <string name="desc_photo">图片</string>
     <string name="btn_open_photos">查看图片 (%d)</string>
     <string name="title_hide_media">收起贴子列表的图片和视频</string>
-    <string name="title_lift_up_bottom_bar">全面屏优化</string>
-    <string name="summary_lift_up_bottom_bar">略微抬起贴子页面底栏以方便点按</string>
     <string name="button_open">打开</string>
     <string name="btn_hide">隐藏</string>
     <string name="desc_search_sug">搜索联想：%s</string>

@@ -3,6 +3,7 @@ package com.huanchengfly.tieba.post.utils
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import com.huanchengfly.tieba.post.App
 import kotlinx.collections.immutable.persistentListOf
 
@@ -45,19 +46,22 @@ object AppIconUtil {
         if (useThemedIcon) {
             newIcon = LauncherIcons.THEMED_ICON_MAPPING[newIcon] ?: newIcon
         }
-        LauncherIcons.ICONS.forEach {
-            if (it == newIcon) {
-                context.packageManager.enableComponent(ComponentName(context, it))
-            } else {
-                context.packageManager.disableComponent(ComponentName(context, it))
-            }
+        val manager = context.packageManager
+        val target = ComponentName(context, newIcon)
+        val others = (LauncherIcons.ICONS + LauncherIcons.OLD_LAUNCHER_ICON)
+            .filterNot { it == newIcon }.map { ComponentName(context, it) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val desired = listOf(target to PackageManager.COMPONENT_ENABLED_STATE_ENABLED) +
+                others.map { it to PackageManager.COMPONENT_ENABLED_STATE_DISABLED }
+            val changes = desired.filter { (component, state) -> manager.getComponentEnabledSetting(component) != state }
+                .map { (component, state) ->
+                    PackageManager.ComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP)
+                }
+            if (changes.isNotEmpty()) manager.setComponentEnabledSettings(changes)
+        } else {
+            manager.enableComponent(target)
+            others.forEach { manager.disableComponent(it) }
         }
-        context.packageManager.disableComponent(
-            ComponentName(
-                context,
-                LauncherIcons.OLD_LAUNCHER_ICON
-            )
-        )
     }
 
     /**

@@ -178,24 +178,6 @@ fun HabitSettingsPage(
                     }
                 }
             }
-//            prefsItem {
-//                SwitchPref(
-//                    key = "showShortcutInThread",
-//                    title = stringResource(id = R.string.settings_show_shortcut),
-//                    defaultChecked = true,
-//                    leadingIcon = {
-//                        LeadingIcon {
-//                            AvatarIcon(
-//                                icon = ImageVector.vectorResource(id = R.drawable.ic_quick_yellow),
-//                                size = Sizes.Small,
-//                                contentDescription = null,
-//                            )
-//                        }
-//                    },
-//                    summaryOn = stringResource(id = R.string.tip_show_shortcut_in_thread_on),
-//                    summaryOff = stringResource(id = R.string.tip_show_shortcut_in_thread)
-//                )
-//            }
             prefsItem {
                 SwitchPref(
                     key = "collect_thread_see_lz",

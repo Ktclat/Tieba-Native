@@ -37,6 +37,7 @@ import com.huanchengfly.tieba.post.ui.common.prefs.widgets.TextPref
 import com.huanchengfly.tieba.post.ui.page.main.FloatingNavigationBarKey
 import com.huanchengfly.tieba.post.ui.page.main.MainNavigationPreferences
 import com.huanchengfly.tieba.post.ui.page.settings.LeadingIcon
+import com.huanchengfly.tieba.post.ui.page.thread.ThreadAuthorSwipeKey
 import com.huanchengfly.tieba.post.ui.page.thread.tabs.ThreadTabsGridLayout
 import com.huanchengfly.tieba.post.ui.page.thread.tabs.ThreadTabsLayoutKey
 import com.huanchengfly.tieba.post.ui.page.thread.tabs.ThreadTabsStackLayout
@@ -183,7 +184,7 @@ fun CustomSettingsPage(
                             Image(
                                 painter = rememberDrawablePainter(
                                     drawable = LocalContext.current.getDrawable(
-                                        R.mipmap.ic_launcher_round
+                                        R.mipmap.ic_launcher_classic_round
                                     )
                                 ),
                                 contentDescription = "旧图标",
@@ -345,19 +346,14 @@ fun CustomSettingsPage(
             }
             prefsItem {
                 SwitchPref(
-                    key = "liftUpBottomBar",
-                    title = stringResource(id = R.string.title_lift_up_bottom_bar),
-                    defaultChecked = true,
+                    key = ThreadAuthorSwipeKey.name,
+                    title = stringResource(R.string.thread_swipe_author_title),
+                    summary = stringResource(R.string.thread_swipe_author_summary),
                     leadingIcon = {
                         LeadingIcon {
-                            AvatarIcon(
-                                icon = ImageVector.vectorResource(R.drawable.ms_upcoming),
-                                size = Sizes.Small,
-                                contentDescription = null,
-                            )
+                            AvatarIcon(resId = R.drawable.ms_person, size = Sizes.Small, contentDescription = null)
                         }
                     },
-                    summary = stringResource(id = R.string.summary_lift_up_bottom_bar),
                 )
             }
         }

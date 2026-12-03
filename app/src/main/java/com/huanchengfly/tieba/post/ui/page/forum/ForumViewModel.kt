@@ -1,10 +1,15 @@
 package com.huanchengfly.tieba.post.ui.page.forum
 
 import androidx.compose.runtime.Stable
+import com.huanchengfly.tieba.post.App
+import com.huanchengfly.tieba.post.utils.AccountUtil
+import com.huanchengfly.tieba.post.utils.ForumSignStatus
 import com.huanchengfly.tieba.post.api.TiebaApi
 import com.huanchengfly.tieba.post.api.models.CommonResponse
 import com.huanchengfly.tieba.post.api.models.LikeForumResultBean
 import com.huanchengfly.tieba.post.api.models.protos.frsPage.ForumInfo
+import com.huanchengfly.tieba.post.api.models.protos.frsPage.SignInfo
+import com.huanchengfly.tieba.post.api.models.protos.frsPage.SignUser
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorCode
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
 import com.huanchengfly.tieba.post.arch.BaseViewModel
@@ -18,6 +23,8 @@ import com.huanchengfly.tieba.post.arch.wrapImmutable
 import com.huanchengfly.tieba.post.repository.FrsPageRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.filterIsInstance
@@ -95,29 +102,29 @@ class ForumViewModel @Inject constructor() :
                 .catch { emit(ForumPartialChange.Load.Failure(it)) }
 
         private fun ForumUiIntent.SignIn.produceLoadPartialChange() =
-            TiebaApi.getInstance().signFlow("$forumId", forumName, tbs)
-                .map { signResultBean ->
-                    if (signResultBean.userInfo?.signBonusPoint != null &&
-                        signResultBean.userInfo.levelUpScore != null &&
-                        signResultBean.userInfo.contSignNum != null &&
-                        signResultBean.userInfo.userSignRank != null &&
-                        signResultBean.userInfo.isSignIn != null &&
-                        signResultBean.userInfo.levelName != null &&
-                        signResultBean.userInfo.allLevelInfo.isNotEmpty()
-                    ) {
-                        val levelUpScore = signResultBean.userInfo.levelUpScore.toInt()
-                        ForumPartialChange.SignIn.Success(
-                            signResultBean.userInfo.signBonusPoint.toInt(),
-                            levelUpScore,
-                            signResultBean.userInfo.contSignNum.toInt(),
-                            signResultBean.userInfo.userSignRank.toInt(),
-                            signResultBean.userInfo.isSignIn.toInt(),
-                            signResultBean.userInfo.allLevelInfo.last { it.score.toInt() < levelUpScore }.id.toInt(),
-                            signResultBean.userInfo.levelName
-                        )
-                    } else ForumPartialChange.SignIn.Failure(NullPointerException("未知错误"))
+            flow<ForumPartialChange.SignIn> {
+                val account = AccountUtil.getLoginInfo()?.uid ?: return@flow
+                val result = TiebaApi.getInstance().signFlow(forumId.toString(), forumName, tbs).first()
+                if (AccountUtil.getLoginInfo()?.uid != account) return@flow
+                val info = result.userInfo
+                if (info?.isSignIn != "1" && result.errorCode != "0") {
+                    emit(ForumPartialChange.SignIn.Failure(IllegalStateException(result.errorMsg.orEmpty())))
+                    return@flow
                 }
-                .catch { emit(ForumPartialChange.SignIn.Failure(it)) }
+                ForumSignStatus.confirm(App.INSTANCE, account, setOf(forumId.toString()))
+                val levelUpScore = info?.levelUpScore?.toIntOrNull()
+                val level = if (levelUpScore == null) null else info.allLevelInfo.orEmpty().lastOrNull {
+                    it.score.toIntOrNull()?.let { score -> score < levelUpScore } == true
+                }?.id?.toIntOrNull()
+                emit(ForumPartialChange.SignIn.Success(
+                    signBonusPoint = info?.signBonusPoint?.toIntOrNull() ?: 0,
+                    levelUpScore = levelUpScore,
+                    contSignNum = info?.contSignNum?.toIntOrNull(),
+                    userSignRank = info?.userSignRank?.toIntOrNull() ?: 0,
+                    level = level,
+                    levelName = info?.levelName,
+                ))
+            }.catch { emit(ForumPartialChange.SignIn.Failure(it)) }
 
         private fun ForumUiIntent.Like.produceLoadPartialChange() =
             TiebaApi.getInstance().likeForumFlow("$forumId", forumName, tbs)
@@ -199,17 +206,19 @@ sealed interface ForumPartialChange : PartialChange<ForumUiState> {
             is Success -> oldState.copy(
                 forum = oldState.forum?.getImmutable {
                     copy(
-                        user_level = level,
-                        level_name = levelName,
+                        user_level = level ?: user_level,
+                        level_name = levelName ?: level_name,
                         cur_score = oldState.forum.get { cur_score } + signBonusPoint,
-                        levelup_score = levelUpScore,
-                        sign_in_info = oldState.forum.get { sign_in_info }?.copy(
-                            user_info = oldState.forum.get { sign_in_info }?.user_info?.copy(
-                                is_sign_in = isSignIn,
-                                user_sign_rank = userSignRank,
-                                cont_sign_num = contSignNum
-                            )
-                        )
+                        levelup_score = levelUpScore ?: levelup_score,
+                        sign_in_info = (sign_in_info ?: SignInfo()).let { sign ->
+                            sign.copy(user_info = (sign.user_info ?: SignUser()).let { user ->
+                                user.copy(
+                                    is_sign_in = 1,
+                                    user_sign_rank = userSignRank.takeIf { it > 0 } ?: user.user_sign_rank,
+                                    cont_sign_num = contSignNum ?: user.cont_sign_num,
+                                )
+                            })
+                        }
                     )
                 }
             )
@@ -217,12 +226,11 @@ sealed interface ForumPartialChange : PartialChange<ForumUiState> {
 
         data class Success(
             val signBonusPoint: Int,
-            val levelUpScore: Int,
-            val contSignNum: Int,
+            val levelUpScore: Int?,
+            val contSignNum: Int?,
             val userSignRank: Int,
-            val isSignIn: Int,
-            val level: Int,
-            val levelName: String
+            val level: Int?,
+            val levelName: String?,
         ) : SignIn()
 
         data class Failure(

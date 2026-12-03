@@ -82,12 +82,12 @@ fun ListPref(
 
     fun select(value: String) {
         showDialog = false
-        onValueChange?.invoke(value)
         scope.launch {
             try {
                 datastore.edit { preferences ->
                     preferences[selectionKey] = value
                 }
+                onValueChange?.invoke(value)
             } catch (e: Exception) {
                 Log.e("ListPref", "Could not write pref $key to database. ${e.printStackTrace()}")
             }

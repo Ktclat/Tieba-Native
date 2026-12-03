@@ -4,6 +4,8 @@ package com.huanchengfly.tieba.post.ui.page.thread
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -40,7 +42,6 @@ import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -70,6 +71,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -79,9 +81,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
@@ -95,9 +97,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEach
 import com.huanchengfly.tieba.post.R
+import com.huanchengfly.tieba.post.collectPreferenceAsState
+import com.huanchengfly.tieba.post.dataStore
 import com.huanchengfly.tieba.post.api.TiebaApi
 import com.huanchengfly.tieba.post.api.booleanToString
 import com.huanchengfly.tieba.post.api.models.protos.Post
@@ -959,7 +964,9 @@ fun ThreadPage(
     }
 
     val showReplyAction = !context.appPreferences.hideReply
-    val liftActions = context.appPreferences.liftUpBottomBar
+    val swipeToAuthor by context.dataStore.collectPreferenceAsState(ThreadAuthorSwipeKey, false)
+    val topicAuthorId = (author?.get() ?: firstPost?.get { this.author } ?: topic?.author)
+        ?.takeUnless { it.hidesCommentIdentity }?.id?.takeIf { it > 0L }
     val actionScroll = rememberThreadActionScroll(threadId)
     ProvideNavigator(navigator = navigator) {
         MyScaffold(
@@ -986,11 +993,9 @@ fun ThreadPage(
             },
             floatingActionButton = {
                 if (!isEmpty) ThreadFloatingActions(
-                    showReply = showReplyAction,
-                    liftActions = liftActions,
                     scroll = actionScroll,
                     signedIn = currentAccount != null,
-                    onClickReply = {
+                    onClickReply = if (showReplyAction) ({
                         openReply(
                             ReplyArgs(
                                 forumId = curForumId ?: 0,
@@ -998,22 +1003,10 @@ fun ThreadPage(
                                 threadId = threadId,
                             )
                         )
+                    }) else null,
+                    onReturnToTopic = {
+                        coroutineScope.launch { lazyListState.scrollToDiscussionItem(0) }
                     },
-                    onAgree = {
-                        val firstPostId =
-                            thread?.get { firstPostId }.takeIf { it != 0L }
-                                ?: firstPost?.get { id }
-                                ?: 0L
-                        if (firstPostId != 0L) viewModel.send(
-                            ThreadUiIntent.AgreeThread(
-                                threadId,
-                                firstPostId,
-                                !hasThreadAgreed
-                            )
-                        )
-                    },
-                    hasAgreed = hasThreadAgreed,
-                    agreeNum = threadAgreeNum,
                 )
             },
         ) { paddingValues ->
@@ -1024,21 +1017,18 @@ fun ThreadPage(
                     dragHandle = { ThreadMenuDragHandle() },
                 ) {
                     ThreadMenu(
-                        isSeeLz = isSeeLz,
+                        hasAgreed = hasThreadAgreed,
+                        agreeNum = threadAgreeNum,
                         isCollected = isCollected,
                         isImmersiveMode = isImmersiveMode,
                         isDesc = curSortType == ThreadSortType.SORT_TYPE_DESC,
                         canDelete = { author?.get { id } == user.get { id } },
-                        onSeeLzClick = {
-                            viewModel.send(
-                                ThreadUiIntent.LoadFirstPage(
-                                    threadId,
-                                    forumId,
-                                    !isSeeLz,
-                                    curSortType
-                                )
-                            )
-                            closeBottomSheet()
+                        onAgree = {
+                            val firstPostId = thread?.get { firstPostId }?.takeIf { it > 0L }
+                                ?: firstPost?.get { id }?.takeIf { it > 0L }
+                            if (firstPostId != null) {
+                                viewModel.send(ThreadUiIntent.AgreeThread(threadId, firstPostId, !hasThreadAgreed))
+                            }
                         },
                         onCollectClick = {
                             if (isCollected) {
@@ -1133,7 +1123,13 @@ fun ThreadPage(
                 }
             }
             StateScreen(
-                modifier = Modifier.fillMaxSize().padding(paddingValues).navigationBarsPadding().nestedScroll(actionScroll),
+                modifier = Modifier.fillMaxSize().padding(paddingValues).navigationBarsPadding()
+                    .nestedScroll(actionScroll)
+                    .then(
+                        if (swipeToAuthor && topicAuthorId != null) Modifier.swipeToThreadAuthor(topicAuthorId) {
+                            navigator.navigate(UserProfilePageDestination(it))
+                        } else Modifier,
+                    ),
                 isEmpty = isEmpty,
                 isError = isError,
                 isLoading = isRefreshing,
@@ -1182,7 +1178,7 @@ fun ThreadPage(
                         MyLazyColumn(
                             state = lazyListState,
                             modifier = Modifier.fillMaxWidth(),
-                            contentPadding = PaddingValues(bottom = threadActionsClearance(showReplyAction, liftActions)),
+                            contentPadding = PaddingValues(bottom = threadActionsClearance(showReplyAction, showReturnToTopic = true)),
                         ) {
                             item(key = FirstPostKey, contentType = "thread-topic") {
                                 if (firstPost != null) {
@@ -1474,11 +1470,43 @@ internal fun ThreadRepliesHeader(replyCount: Int, seeLz: Boolean, onFilterChange
 
 private val threadActionSize = 48.dp
 private val threadActionSpacing = 8.dp
-private val threadActionLift = 16.dp
+internal fun threadActionsClearance(showReply: Boolean, showReturnToTopic: Boolean = false): Dp {
+    val count = (if (showReply) 1 else 0) + (if (showReturnToTopic) 1 else 0)
+    return if (count == 0) 0.dp else threadActionSize * count + threadActionSpacing * (count - 1) + 24.dp
+}
 
-internal fun threadActionsClearance(showReply: Boolean, liftActions: Boolean = false): Dp =
-    threadActionSize + (if (showReply) threadActionSpacing + threadActionSize else 0.dp) +
-        (if (liftActions) threadActionLift else 0.dp) + 24.dp
+internal val ThreadAuthorSwipeKey = booleanPreferencesKey("threadAuthorSwipe")
+
+@Composable
+internal fun Modifier.swipeToThreadAuthor(authorId: Long, open: (Long) -> Unit): Modifier {
+    val onOpen by rememberUpdatedState(open)
+    return pointerInput(authorId) {
+        val edge = 32.dp.toPx()
+        val threshold = 72.dp.toPx()
+        val slop = viewConfiguration.touchSlop
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            if (down.position.x !in edge..(size.width - edge)) return@awaitEachGesture
+            var draggingRight = false
+            while (true) {
+                val event = awaitPointerEvent()
+                val change = event.changes.singleOrNull()?.takeIf { it.id == down.id } ?: break
+                if (change.isConsumed) break
+                val movement = change.position - down.position
+                if (!draggingRight && (movement.x < -slop || kotlin.math.abs(movement.y) > slop && kotlin.math.abs(movement.y) >= movement.x)) break
+                if (!change.pressed) {
+                    if (draggingRight && movement.x >= threshold && movement.x > 1.5f * kotlin.math.abs(movement.y)) {
+                        change.consume()
+                        onOpen(authorId)
+                    }
+                    break
+                }
+                if (!draggingRight) draggingRight = movement.x >= threshold && movement.x > 1.5f * kotlin.math.abs(movement.y)
+                if (draggingRight) change.consume()
+            }
+        }
+    }
+}
 
 @Composable
 internal fun rememberThreadActionScroll(threadId: Long): MainNavigationScrollState {
@@ -1489,74 +1517,53 @@ internal fun rememberThreadActionScroll(threadId: Long): MainNavigationScrollSta
 @Composable
 internal fun ThreadFloatingActions(
     signedIn: Boolean,
-    onClickReply: () -> Unit,
-    onAgree: () -> Unit,
-    hasAgreed: Boolean = false,
-    agreeNum: Long = 0,
-    showReply: Boolean = true,
-    liftActions: Boolean = false,
+    onClickReply: (() -> Unit)?,
+    onReturnToTopic: (() -> Unit)? = null,
     scroll: MainNavigationScrollState? = null,
 ) {
     val visible by remember(scroll) { derivedStateOf { scroll == null || scroll.hiddenFraction < 1f } }
-    if (!visible) return
-    val colors = MaterialTheme.colorScheme
+    if (onReturnToTopic == null && (!visible || onClickReply == null)) return
     Column(
-        modifier = Modifier
-            .graphicsLayer {
-                val fraction = scroll?.hiddenFraction ?: 0f
-                translationY = (size.height + 16.dp.toPx()) * fraction
-                alpha = ((1f - fraction) * 4f).coerceAtMost(1f)
-            }
-            .navigationBarsPadding()
-            .padding(bottom = if (liftActions) threadActionLift else 0.dp),
+        modifier = Modifier.navigationBarsPadding(),
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(threadActionSpacing),
     ) {
-        SmallFloatingActionButton(
-            onClick = onAgree,
-            modifier = Modifier.size(threadActionSize).testTag("thread-like-action").semantics { selected = hasAgreed },
-            containerColor = if (hasAgreed) colors.primaryContainer else colors.secondaryContainer,
-            contentColor = if (hasAgreed) colors.onPrimaryContainer else colors.onSecondaryContainer,
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    ImageVector.vectorResource(if (hasAgreed) R.drawable.ms_favorite_filled else R.drawable.ms_favorite),
-                    contentDescription = stringResource(R.string.title_agree),
-                    modifier = Modifier.size(20.dp),
-                )
-                if (agreeNum > 0) {
-                    Text(agreeNum.getShortNumString(), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        if (onReturnToTopic != null) {
+            SmallFloatingActionButton(
+                onClick = {
+                    scroll?.reveal()
+                    onReturnToTopic()
+                },
+                modifier = Modifier.size(threadActionSize).graphicsLayer {
+                    if (onClickReply != null) {
+                        translationY = (threadActionSize + threadActionSpacing).toPx() * (scroll?.hiddenFraction ?: 0f)
+                    }
+                },
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ) {
+                Icon(ImageVector.vectorResource(R.drawable.ms_vertical_align_top),
+                    stringResource(R.string.thread_return_to_topic), Modifier.size(20.dp))
+            }
+        }
+        if (onClickReply != null) {
+            Box(Modifier.size(threadActionSize)) {
+                if (visible) SmallFloatingActionButton(
+                    onClick = onClickReply,
+                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                        val fraction = scroll?.hiddenFraction ?: 0f
+                        translationY = (size.height + 16.dp.toPx()) * fraction
+                        alpha = ((1f - fraction) * 4f).coerceAtMost(1f)
+                    },
+                ) {
+                    Icon(
+                        ImageVector.vectorResource(R.drawable.ms_edit),
+                        contentDescription = stringResource(if (signedIn) R.string.tip_reply_thread else R.string.login_to_reply),
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
         }
-        if (showReply) {
-            SmallFloatingActionButton(onClick = onClickReply, modifier = Modifier.size(threadActionSize)) {
-                Icon(
-                    ImageVector.vectorResource(R.drawable.ms_edit),
-                    contentDescription = stringResource(if (signedIn) R.string.tip_reply_thread else R.string.login_to_reply),
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-internal fun ReplyPrompt(signedIn: Boolean, portrait: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    FilledTonalButton(
-        onClick = onClick,
-        modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-        shapes = ButtonDefaults.shapes(),
-    ) {
-        if (signedIn) {
-            Avatar(data = StringUtil.getAvatarUrl(portrait.orEmpty()), size = Sizes.Tiny, contentDescription = null)
-        }
-        Text(
-            text = stringResource(if (signedIn) R.string.tip_reply_thread else R.string.login_to_reply),
-            modifier = Modifier.weight(1f).padding(start = 8.dp),
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
@@ -1934,12 +1941,13 @@ internal fun ThreadMenuDragHandle() {
 
 @Composable
 internal fun ThreadMenu(
-    isSeeLz: Boolean,
+    hasAgreed: Boolean,
+    agreeNum: Long,
     isCollected: Boolean,
     isImmersiveMode: Boolean,
     isDesc: Boolean,
     canDelete: () -> Boolean,
-    onSeeLzClick: () -> Unit,
+    onAgree: () -> Unit,
     onCollectClick: () -> Unit,
     onImmersiveModeClick: () -> Unit,
     onDescClick: () -> Unit,
@@ -1966,15 +1974,16 @@ internal fun ThreadMenu(
                 ThreadMenuToggle(
                     text = {
                         TextWithMinWidth(
-                            text = stringResource(id = R.string.title_see_lz),
+                            text = stringResource(if (hasAgreed) R.string.thread_liked else R.string.title_agree) +
+                                if (agreeNum > 0) " ${agreeNum.getShortNumString()}" else "",
                             minLength = 4
                         )
                     },
-                    checked = isSeeLz,
-                    onClick = onSeeLzClick,
+                    checked = hasAgreed,
+                    onClick = onAgree,
                     icon = {
                         Icon(
-                            imageVector = ImageVector.vectorResource(if (isSeeLz) R.drawable.ms_face_6 else R.drawable.ms_face_retouching_off),
+                            imageVector = ImageVector.vectorResource(if (hasAgreed) R.drawable.ms_favorite_filled else R.drawable.ms_favorite),
                             contentDescription = null
                         )
                     },

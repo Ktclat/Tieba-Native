@@ -137,14 +137,14 @@ class ThreadDiscussionLayoutTest {
                                     if (opened == null) ThreadTopBar(null, {}, {}, onMore = { menu = true })
                                 },
                                 floatingActionButton = {
-                                    if (opened == null) ThreadFloatingActions(false, {}, {}, agreeNum = 18)
+                                    if (opened == null) ThreadFloatingActions(false, {}, {})
                                 },
                             ) { padding ->
                                 if (menu) {
                                     ThreadMenu(
-                                        isSeeLz = filter, isCollected = false, isImmersiveMode = false, isDesc = desc,
+                                        hasAgreed = false, agreeNum = 18, isCollected = false, isImmersiveMode = false, isDesc = desc,
                                         canDelete = { false },
-                                        onSeeLzClick = { filter = !filter; menu = false },
+                                        onAgree = {},
                                         onDescClick = { desc = !desc; menu = false },
                                         onCollectClick = {}, onImmersiveModeClick = {}, onJumpPageClick = {},
                                         onShareClick = {}, onCopyLinkClick = {}, onReportClick = {}, onDeleteClick = {},

@@ -126,7 +126,6 @@ open class AppPreferencesUtils private constructor(private val preferencesDataSt
 
     var imeHeight by DataStoreDelegates.int(defaultValue = 800)
 
-    var liftUpBottomBar by DataStoreDelegates.boolean(defaultValue = true)
 
     var listItemsBackgroundIntermixed by DataStoreDelegates.boolean(defaultValue = true)
 
@@ -168,7 +167,6 @@ open class AppPreferencesUtils private constructor(private val preferencesDataSt
 
     var showExperimentalFeatures by DataStoreDelegates.boolean(defaultValue = false)
 
-    var showShortcutInThread by DataStoreDelegates.boolean(defaultValue = true)
 
     var showTopForumInNormalList by DataStoreDelegates.boolean(
         defaultValue = true,

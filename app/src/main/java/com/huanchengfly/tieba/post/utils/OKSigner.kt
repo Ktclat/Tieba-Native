@@ -1,264 +1,96 @@
 package com.huanchengfly.tieba.post.utils
 
 import android.content.Context
-import android.util.Log
 import com.huanchengfly.tieba.post.api.TiebaApi
-import com.huanchengfly.tieba.post.api.models.MSignBean
-import com.huanchengfly.tieba.post.api.models.SignResultBean
-import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorCode
-import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
-import com.huanchengfly.tieba.post.models.SignDataBean
 import com.huanchengfly.tieba.post.models.database.Account
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.*
-import kotlinx.coroutines.withContext
-import java.lang.ref.WeakReference
 import java.util.concurrent.ThreadLocalRandom
-import kotlin.properties.Delegates
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
-abstract class IOKSigner(
-    context: Context
-) {
-    private val contextWeakReference: WeakReference<Context> = WeakReference(context)
+internal class SingleAccountSigner(private val context: Context, private val account: Account) {
+    private val api = TiebaApi.getInstance()
 
-    val context: Context
-        get() = contextWeakReference.get()!!
-
-    abstract suspend fun start(): Boolean
-
-    fun signFlow(signDataBean: SignDataBean): Flow<SignResultBean> {
-        return TiebaApi.getInstance()
-            .signFlow(signDataBean.forumId, signDataBean.forumName, signDataBean.tbs)
-    }
-
-    fun getSignDelay(): Long {
-        return if (context.appPreferences.oksignSlowMode) {
-            ThreadLocalRandom.current().nextInt(3500, 8000).toLong()
-        } else {
-            2000
+    suspend fun run(onProgress: (ForumSignProgress) -> Unit): ForumSignProgress {
+        val uid = account.uid
+        val verified = AccountUtil.fetchAccountFlow(account).first()
+        ensureAccount()
+        val server = ForumSignStatus.fetchServerStatus(context, uid)
+        ensureAccount()
+        val follows = try {
+            api.forumRecommendNewFlow().first().data_?.like_forum?.map {
+                SignableForum(it.forum_id.toString(), it.forum_name, it.level_id, it.is_sign == 1)
+            } ?: error("未收到关注贴吧列表")
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            ensureAccount()
+            api.forumRecommendFlow().first().likeForum.orEmpty().map {
+                SignableForum(it.forumId, it.forumName, it.levelId.toIntOrNull() ?: 0, it.isSign == "1")
+            }
         }
-    }
-}
+        ensureAccount()
+        val recorded = ForumSignStatus.signedForums(context, uid).first()
+        ForumSignStatus.confirm(context, uid, follows.filter { it.signed }.map { it.id }.toSet())
+        val pending = follows.filter { !it.signed && it.id.toLongOrNull()?.let { id -> id > 0L } == true && it.id !in recorded }
+            .distinctBy { it.id }
+        var progress = ForumSignProgress(uid, total = pending.size)
+        onProgress(progress)
+        val eligibleLevel = server?.level?.toIntOrNull()
+        val batchLimit = server?.msignStepNum?.toIntOrNull() ?: 0
+        val batch = if (context.appPreferences.oksignUseOfficialOksign && eligibleLevel != null && batchLimit > 0) {
+            pending.filter { it.level >= eligibleLevel }.take(batchLimit)
+        } else emptyList()
 
-/*
-class MultiAccountSigner(
-        context: Context
-) : IOKSigner(context) {
-    private val accounts: MutableList<Account> = mutableListOf()
+        val batchSigned = if (batch.isEmpty()) emptySet() else {
+            try {
+                ensureAccount()
+                val result = api.mSign(batch.joinToString(",") { it.id }, verified.tbs).first()
+                val eligibleIds = batch.mapTo(hashSetOf()) { it.id }
+                result.info.orEmpty().filter { it.signed == "1" && it.forumId in eligibleIds }.map { it.forumId }.toSet()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                emptySet()
+            }
+        }
+        ensureAccount()
+        ForumSignStatus.confirm(context, uid, batchSigned)
+        progress = progress.copy(processed = batchSigned.size, signed = batchSigned.size)
+        onProgress(progress)
 
-    override suspend fun start() {
-        accounts.clear()
-        accounts.addAll(AccountUtil.allAccounts)
-    }
-
-    interface ProgressListener {
-        fun onStart(
-                total: Int
-        )
-
-        fun onProgressStart(
-                signDataBean: SignDataBean,
-                current: Int,
-                total: Int
-        )
-
-        fun onProgressFinish(
-                signResultBean: SignResultBean,
-                current: Int,
-                total: Int
-        )
-
-        fun onFinish(
-                success: Boolean,
-                signedCount: Int,
-                total: Int
-        )
-
-        fun onFailure(
-                current: Int,
-                total: Int,
-                errorCode: Int,
-                errorMsg: String
-        )
-    }
-}
-*/
-
-class SingleAccountSigner(
-    context: Context,
-    private val account: Account
-) : IOKSigner(context) {
-    companion object {
-        const val TAG = "SingleAccountSigner"
-    }
-
-    private val signData: MutableList<SignDataBean> = mutableListOf()
-    private var position = 0
-    private var successCount = 0
-    private var totalCount = 0
-    private var mSignCount = 0
-
-    var lastFailure: Throwable? = null
-
-    private var mProgressListener: ProgressListener? = null
-
-    fun setProgressListener(listener: ProgressListener?): SingleAccountSigner {
-        mProgressListener = listener
-        return this
+        val remaining = pending.filterNot { it.id in batchSigned }
+        val failures = mutableSetOf<String>()
+        remaining.forEachIndexed { index, forum ->
+            ensureAccount()
+            onProgress(progress.copy(forumName = forum.name))
+            val signed = try {
+                val response = api.signFlow(forum.id, forum.name, verified.tbs).first()
+                response.userInfo?.isSignIn == "1" || response.errorCode == "0"
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
+            ensureAccount()
+            if (signed) ForumSignStatus.confirm(context, uid, setOf(forum.id)) else failures += forum.id
+            progress = progress.copy(processed = progress.processed + 1, signed = progress.signed + if (signed) 1 else 0)
+            onProgress(progress)
+            if (index < remaining.lastIndex) delay(
+                if (context.appPreferences.oksignSlowMode) ThreadLocalRandom.current().nextLong(3500, 8000) else 2000,
+            )
+        }
+        if (failures.isNotEmpty()) {
+            ForumSignStatus.fetchServerStatus(context, uid)
+            val confirmed = ForumSignStatus.signedForums(context, uid).first()
+            progress = progress.copy(signed = progress.signed + failures.count { it in confirmed })
+        }
+        return progress.copy(running = false)
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    override suspend fun start(): Boolean {
-        var result = false
-        signData.clear()
-        var userName: String by Delegates.notNull()
-        var tbs: String by Delegates.notNull()
-        Log.i(TAG, "start")
-        AccountUtil.fetchAccountFlow(account)
-            .flatMapConcat { account ->
-                userName = account.name
-                tbs = account.tbs
-                TiebaApi.getInstance().getForumListFlow()
-            }
-            .zip(
-                TiebaApi.getInstance().forumRecommendFlow()
-            ) { getForumListBean, forumRecommendBean ->
-                val useMSign = context.appPreferences.oksignUseOfficialOksign
-                val mSignLevel = getForumListBean.level.toInt()
-                val mSignMax = getForumListBean.msignStepNum.toInt()
-                signData.addAll(
-                    forumRecommendBean.likeForum
-                        .filter { it.isSign != "1" }
-                        .map {
-                            SignDataBean(
-                                it.forumName,
-                                it.forumId,
-                                userName,
-                                tbs,
-                                it.levelId.toInt() >= mSignLevel && signData.size < mSignMax
-                            )
-                        }
-                )
-                totalCount = signData.size
-                mSignCount = 0
-                (if (useMSign) {
-                    val mSignData = signData.filter { it.canUseMSign }
-                    TiebaApi.getInstance().mSign(mSignData.joinToString(",") { it.forumId }, tbs)
-                        .map { it.info }
-                } else {
-                    flow { emit(emptyList()) }
-                })
-                    .onStart {
-                        withContext(Dispatchers.Main) {
-                            mProgressListener?.onStart(totalCount)
-                        }
-                    }
-                    .catch { emit(emptyList()) }
-            }
-            .flattenConcat()
-            .flatMapConcat { mSignInfo ->
-                val newSignData = if (mSignInfo.isNotEmpty()) {
-                    val mSignInfoMap = mutableMapOf<String, MSignBean.Info>()
-                    mSignInfo.forEach {
-                        mSignInfoMap[it.forumId] = it
-                    }
-                    val signedCount = mSignInfo.filter { it.signed == "1" }.size
-                    successCount += signedCount
-                    signData
-                        .filter { !it.canUseMSign || mSignInfoMap[it.forumId]?.signed != "1" }
-                } else {
-                    signData.toList()
-                }
-                mSignCount = totalCount - newSignData.size
-                newSignData
-                    .asFlow()
-                    .onEach {
-                        position = signData.indexOf(it)
-                        withContext(Dispatchers.Main) {
-                            mProgressListener?.onProgressStart(
-                                it,
-                                position,
-                                signData.size
-                            )
-                        }
-                    }
-                    .onEmpty {
-                        withContext(Dispatchers.Main) {
-                            mProgressListener?.onFinish(
-                                successCount == totalCount,
-                                successCount,
-                                totalCount
-                            )
-                        }
-                        result = true
-                    }
-                    .flatMapConcat { signFlow(it) }
-            }
-            .catch { e ->
-                result = false
-                lastFailure = e
-                mProgressListener?.onFailure(
-                    position,
-                    totalCount,
-                    e.getErrorCode(),
-                    e.getErrorMessage()
-                )
-                delay(getSignDelay())
-            }
-            .onCompletion {
-                withContext(Dispatchers.Main) {
-                    mProgressListener?.onFinish(
-                        successCount == totalCount,
-                        successCount,
-                        totalCount
-                    )
-                }
-            }
-            .collect {
-                result = true
-                successCount += 1
-                mProgressListener?.onProgressFinish(
-                    signData[position],
-                    it,
-                    position,
-                    totalCount
-                )
-                delay(getSignDelay())
-            }
-        return result
+    private fun ensureAccount() {
+        if (AccountUtil.getLoginInfo()?.uid != account.uid) throw CancellationException("签到账号已切换")
     }
-}
 
-interface ProgressListener {
-    fun onStart(
-        total: Int
-    )
-
-    fun onProgressStart(
-        signDataBean: SignDataBean,
-        current: Int,
-        total: Int
-    )
-
-    fun onProgressFinish(
-        signDataBean: SignDataBean,
-        signResultBean: SignResultBean,
-        current: Int,
-        total: Int
-    )
-
-    fun onFinish(
-        success: Boolean,
-        signedCount: Int,
-        total: Int
-    )
-
-    fun onFailure(
-        current: Int,
-        total: Int,
-        errorCode: Int,
-        errorMsg: String
-    )
+    private data class SignableForum(val id: String, val name: String, val level: Int, val signed: Boolean)
 }

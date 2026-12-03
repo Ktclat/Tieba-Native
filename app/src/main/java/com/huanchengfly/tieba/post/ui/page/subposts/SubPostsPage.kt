@@ -4,18 +4,14 @@ package com.huanchengfly.tieba.post.ui.page.subposts
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeightIn
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -36,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -69,7 +66,9 @@ import com.huanchengfly.tieba.post.ui.page.thread.CommentMetadata
 import com.huanchengfly.tieba.post.ui.page.thread.DiscussionRole
 import com.huanchengfly.tieba.post.ui.page.thread.PostAgreeBtn
 import com.huanchengfly.tieba.post.ui.page.thread.PostCard
-import com.huanchengfly.tieba.post.ui.page.thread.ReplyPrompt
+import com.huanchengfly.tieba.post.ui.page.thread.ThreadFloatingActions
+import com.huanchengfly.tieba.post.ui.page.thread.rememberThreadActionScroll
+import com.huanchengfly.tieba.post.ui.page.thread.threadActionsClearance
 import com.huanchengfly.tieba.post.ui.page.thread.ReplyRecipient
 import com.huanchengfly.tieba.post.ui.page.thread.commentDisplayName
 import com.huanchengfly.tieba.post.ui.page.thread.commentMentionPortrait
@@ -279,6 +278,8 @@ internal fun SubPostsContent(
         viewModel.send(SubPostsUiIntent.LoadMore(replyForumId, threadId, parentId, page = currentPage + 1))
     }
 
+    val showReplyAction = !context.appPreferences.hideReply && post != null && !forum?.get { name }.isNullOrBlank()
+    val actionScroll = rememberThreadActionScroll(postId)
     StateScreen(
         modifier = Modifier.fillMaxSize(),
         isEmpty = post == null && !isRefreshing,
@@ -292,63 +293,36 @@ internal fun SubPostsContent(
                     navigator.navigate(ThreadPageDestination(forumId = forumId, threadId = threadId, postId = postId))
                 }
             },
-            bottomBar = {
-                if (!LocalContext.current.appPreferences.hideReply) {
-                    Column(
-                        modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            ReplyPrompt(
-                                signedIn = account != null,
-                                portrait = account?.portrait,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    val forumName = forum?.get { name }
-                                    if (!forumName.isNullOrEmpty()) {
-                                        openReply(
-                                            ReplyArgs(
-                                                forumId = replyForumId,
-                                                forumName = forumName,
-                                                threadId = threadId,
-                                                postId = parentId,
-                                                replyUserId = post?.get { author?.id?.takeIf { it > 0L } ?: author_id },
-                                                replyUserName = post?.get { author?.commentDisplayName(context) },
-                                                replyUserPortrait = post?.get { author?.commentMentionPortrait },
-                                            )
-                                        )
-                                    }
-                                },
+            floatingActionButton = {
+                if (showReplyAction) ThreadFloatingActions(
+                    signedIn = account != null,
+                    scroll = actionScroll,
+                    onClickReply = {
+                        val forumName = forum?.get { name }.orEmpty()
+                        openReply(
+                            ReplyArgs(
+                                forumId = replyForumId,
+                                forumName = forumName,
+                                threadId = threadId,
+                                postId = parentId,
+                                replyUserId = post?.get { author?.id?.takeIf { it > 0L } ?: author_id },
+                                replyUserName = post?.get { author?.commentDisplayName(context) },
+                                replyUserPortrait = post?.get { author?.commentMentionPortrait },
                             )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .requiredHeightIn(min = if (LocalContext.current.appPreferences.liftUpBottomBar) 16.dp else 0.dp)
-                        ) {
-                            Spacer(
-                                modifier = Modifier
-                                    .windowInsetsBottomHeight(WindowInsets.navigationBars)
-                            )
-                        }
-                    }
-                }
+                        )
+                    },
+                )
             }
         ) { paddingValues ->
             LoadMoreLayout(
-                modifier = Modifier.padding(paddingValues),
+                modifier = Modifier.padding(paddingValues).navigationBarsPadding().nestedScroll(actionScroll),
                 isLoading = isLoading,
                 onLoadMore = ::loadMoreReplies,
                 loadEnd = !hasMore,
                 lazyListState = lazyListState,
                 isEmpty = visibleReplies.isEmpty() && (post == null || subPosts.isNotEmpty()),
             ) {
-                MyLazyColumn(state = lazyListState) {
+                MyLazyColumn(state = lazyListState, contentPadding = PaddingValues(bottom = threadActionsClearance(showReplyAction))) {
                     item(key = "Post$postId") {
                         post?.let {
                             Column {
