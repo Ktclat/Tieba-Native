@@ -78,7 +78,7 @@ fun AboutPage(
                     Image(
                         painter = rememberDrawablePainter(
                             drawable = LocalContext.current.getDrawable(
-                                R.mipmap.ic_launcher_new
+                                R.drawable.ic_brand_logo
                             )
                         ),
                         contentDescription = null,

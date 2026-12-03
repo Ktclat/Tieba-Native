@@ -91,13 +91,11 @@ fun AccountNavIcon(
             painter = rememberDrawablePainter(
                 drawable = ContextCompat.getDrawable(
                     LocalContext.current,
-                    R.drawable.ic_launcher_new_round
+                    R.drawable.ic_brand_logo
                 )
             ),
             contentDescription = null,
-            modifier = Modifier
-                .clip(CircleShape)
-                .size(size)
+            modifier = Modifier.size(size)
         )
     } else {
         val context = LocalContext.current

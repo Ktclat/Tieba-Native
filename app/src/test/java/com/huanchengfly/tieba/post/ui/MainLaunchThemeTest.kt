@@ -1,17 +1,22 @@
 package com.huanchengfly.tieba.post.ui
 
 import android.app.Application
+import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.view.ContextThemeWrapper
 import androidx.test.core.app.ApplicationProvider
 import com.huanchengfly.tieba.post.R
+import com.huanchengfly.tieba.post.utils.LauncherIcons
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -31,10 +36,14 @@ class MainLaunchThemeTest {
             val attrs = splash.obtainStyledAttributes(intArrayOf(
                 androidx.core.splashscreen.R.attr.windowSplashScreenBackground,
                 androidx.core.splashscreen.R.attr.postSplashScreenTheme,
+                androidx.core.splashscreen.R.attr.windowSplashScreenAnimatedIcon,
             ))
             val launchColor = attrs.getColor(0, Color.TRANSPARENT)
             val hostStyle = attrs.getResourceId(1, 0)
+            val splashIcon = attrs.getResourceId(2, 0)
             attrs.recycle()
+
+            assertEquals(R.drawable.ic_splash_logo, splashIcon)
 
             assertEquals(255, Color.alpha(launchColor))
             assertNotEquals(Color.BLACK, launchColor)
@@ -61,6 +70,25 @@ class MainLaunchThemeTest {
             } finally {
                 window.recycle()
             }
+        }
+    }
+
+    @Test fun launcherEntriesUseTheNewAndClassicProjectIcons() {
+        val app = ApplicationProvider.getApplicationContext<Context>()
+        fun entryIcon(component: String): Int = app.packageManager.getActivityInfo(
+            ComponentName(app, component), PackageManager.MATCH_DISABLED_COMPONENTS,
+        ).icon
+
+        assertEquals(R.mipmap.ic_launcher_new, entryIcon(LauncherIcons.NEW_ICON))
+        assertEquals(R.mipmap.ic_launcher, entryIcon(LauncherIcons.OLD_ICON))
+
+        val newIcon = app.getDrawable(R.mipmap.ic_launcher_new) as AdaptiveIconDrawable
+        val classicIcon = app.getDrawable(R.mipmap.ic_launcher) as AdaptiveIconDrawable
+        assertEquals(Color.parseColor("#253DA8"), (newIcon.background as ColorDrawable).color)
+        assertEquals(Color.parseColor("#DCE6FD"), (classicIcon.background as ColorDrawable).color)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            assertNotNull(newIcon.monochrome)
+            assertNotNull(classicIcon.monochrome)
         }
     }
 }

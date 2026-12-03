@@ -161,7 +161,7 @@ fun CustomSettingsPage(
                             Image(
                                 painter = rememberDrawablePainter(
                                     drawable = LocalContext.current.getDrawable(
-                                        R.drawable.ic_launcher_new_round
+                                        R.mipmap.ic_launcher_new_round
                                     )
                                 ),
                                 contentDescription = "新图标",
@@ -172,7 +172,7 @@ fun CustomSettingsPage(
                             Image(
                                 painter = rememberDrawablePainter(
                                     drawable = LocalContext.current.getDrawable(
-                                        R.drawable.ic_launcher_new_invert_round
+                                        R.mipmap.ic_launcher_new_invert_round
                                     )
                                 ),
                                 contentDescription = "新图标（反色）",
@@ -183,7 +183,7 @@ fun CustomSettingsPage(
                             Image(
                                 painter = rememberDrawablePainter(
                                     drawable = LocalContext.current.getDrawable(
-                                        R.drawable.ic_launcher_round
+                                        R.mipmap.ic_launcher_round
                                     )
                                 ),
                                 contentDescription = "旧图标",

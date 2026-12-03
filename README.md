@@ -1,5 +1,7 @@
 # Tieba Native
 
+<img src="app/src/main/logo.svg" width="96" alt="Tieba Native 图标">
+
 使用 Kotlin 和 Jetpack Compose 开发的原生 Android 贴吧客户端，基于 TiebaLite 4.0-dev。 [Tieba Native 仓库](https://github.com/Ktclat/Tieba-Native)
 
 > 非官方贴吧客户端。基于上游 4.0-dev 分支改造。
@@ -56,4 +58,4 @@
 - GitHub Actions 使用项目的发布签名。安装回归使用独立的 `.uitest` 包名。
 - 已移除上游 App Center Analytics、Crashes 和 Distribute 的 SDK、初始化与页面事件上传代码。
 - App 内自动更新功能在引入新的自有服务前不可用；该调整不会改变贴吧接口协议。
-- 原始图标保存在 [app/src/main/logo.svg](app/src/main/logo.svg)，桌面和开屏使用由此生成的 Android 图形资源。
+- 默认图标和开屏使用 [新版 SVG](app/src/main/logo.svg)。在「设置 → 个性化 → 应用图标」可选择 [Tieba Native 旧图标](app/src/main/logo-classic.svg)。

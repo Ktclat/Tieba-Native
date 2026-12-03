@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.07775378" android:scaleY="0.07775378" android:translateX="5.48164" android:translateY="5.48164">
+        <path android:fillColor="@android:color/system_accent1_400" android:pathData="M507 346 H859 Q969 346 969 456 V661 Q969 771 859 771 H507 Q397 771 397 661 V456 Q397 346 507 346 Z" />
+        <path android:fillColor="@android:color/system_accent1_200" android:pathData="M429 438 H788 Q892 438 892 542 V740 Q892 844 788 844 H429 Q325 844 325 740 V542 Q325 438 429 438 Z" />
+        <path android:fillColor="@android:color/system_accent1_50" android:pathData="M360 528 H736 C789 528 832 571 832 624 V762 C832 815 789 859 736 859 H460 Q448 859 437 867 L359 917 Q331 930 331 899 V854 C290 841 263 804 263 762 V624 C263 571 306 528 360 528 Z" />
+        <path android:fillColor="@android:color/system_accent1_500" android:pathData="M365 604 H433 Q473 604 473 644 V712 Q473 752 433 752 H365 Q325 752 325 712 V644 Q325 604 365 604 Z" />
+        <path android:fillColor="@android:color/system_accent1_400" android:pathData="M524 630 H755 Q777 630 777 652 V652 Q777 674 755 674 H524 Q502 674 502 652 V652 Q502 630 524 630 Z" />
+        <path android:fillColor="@android:color/system_accent1_400" android:pathData="M522 711 H698 Q718 711 718 731 V731 Q718 751 698 751 H522 Q502 751 502 731 V731 Q502 711 522 711 Z" />
+    </group>
+</vector>
