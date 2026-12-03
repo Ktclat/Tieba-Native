@@ -17,6 +17,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.navigation.NavOptionsBuilder
 import com.huanchengfly.tieba.post.arch.GlobalEvent
 import com.huanchengfly.tieba.post.models.database.Account
@@ -92,6 +93,57 @@ class ReplyEditorTest {
         compose.captureReviewImage(host, "reply-guest-login.png")
         login.performClick()
         assertEquals(LoginPageDestination.route, routes.last())
+    }
+
+    @Test fun topicComposerUsesTheForumAndKeepsItsOwnTitleDraft() {
+        ThemeUtils.init(App.ThemeDelegate)
+        LitePal.initialize(App.INSTANCE)
+        val account = Account(uid = "topic-editor", tbs = "account-token")
+        val titleDraft = ReplyDrafts.threadTarget(account.uid, 30L, title = true)
+        val bodyDraft = ReplyDrafts.threadTarget(account.uid, 30L)
+        runBlocking {
+            ReplyDrafts.clear(titleDraft)
+            ReplyDrafts.clear(bodyDraft)
+            ReplyDrafts.save(titleDraft, "草稿标题")
+            ReplyDrafts.save(bodyDraft, "草稿正文")
+            ReplyDrafts.read(bodyDraft)
+        }
+        var request: ReplyRequest? = null
+        var published: Long? = null
+        val model = ReplyViewModel(ReplySubmission {
+            request = it
+            ReplySubmissionState.ThreadPublished(1005L)
+        })
+        try {
+            compose.setContent {
+                val ctx = LocalContext.current
+                val themed = remember(ctx) { ContextThemeWrapper(ctx, R.style.Theme_NewAppTheme) }
+                CompositionLocalProvider(LocalContext provides themed, LocalAccount provides account) {
+                    TiebaLiteTheme {
+                        ProvideNavigator(EmptyDestinationsNavigator) {
+                            ReplyPageContent(
+                                viewModel = model, onBack = {}, forumId = 30L, forumName = "旅行",
+                                threadId = 0L, accountId = account.uid, onThreadPublished = { published = it },
+                            )
+                        }
+                    }
+                }
+            }
+            val publish = compose.onNodeWithContentDescription(App.INSTANCE.getString(R.string.send_post))
+            compose.waitUntil(5_000) { runCatching { publish.assertIsEnabled() }.isSuccess }
+            compose.onNodeWithText("草稿标题").performTextReplacement("发布标题")
+            publish.performClick()
+            compose.waitUntil(5_000) { published == 1005L }
+            assertEquals("发布标题", request?.newThreadTitle)
+            assertEquals("草稿正文", request?.content)
+            assertEquals(30L, request?.forumId)
+            assertEquals(null, runBlocking { ReplyDrafts.read(titleDraft) })
+        } finally {
+            runBlocking {
+                ReplyDrafts.clear(titleDraft)
+                ReplyDrafts.clear(bodyDraft)
+            }
+        }
     }
 
     private fun checkEditor(dark: Boolean) {

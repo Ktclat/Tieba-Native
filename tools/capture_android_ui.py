@@ -174,6 +174,8 @@ def save_diagnostic(output, name, *command):
 def restart_home():
     adb("shell", "am", "force-stop", PACKAGE)
     adb("shell", "am", "start", "-W", "-n", PACKAGE + "/" + MAIN_ACTIVITY, timeout=60)
+    find_label("热榜")
+    tap("进吧")
     find_label("随便看看")
 
 
@@ -308,11 +310,13 @@ def run(apk, output, baseline):
     adb("shell", "wm", "dismiss-keyguard")
     if baseline:
         adb("shell", "am", "start", "-W", "-n", PACKAGE + "/" + MAIN_ACTIVITY, timeout=60)
-        find_label("随便看看", recover_launcher=True)
+        find_label("热榜", recover_launcher=True, alternate_labels=("随便看看",))
+        capture(output, "01-home", "热榜", alternate_labels=("随便看看",))
+        if not any(labelled_nodes(hierarchy(), "热榜")):
+            tap("动态")
     else:
-        record_cold_start(output / "cold-start", PACKAGE, MAIN_ACTIVITY, adb, lambda: find_label("随便看看", recover_launcher=True))
-    capture(output, "01-home", "随便看看")
-    tap("动态")
+        record_cold_start(output / "cold-start", PACKAGE, MAIN_ACTIVITY, adb, lambda: find_label("热榜", recover_launcher=True))
+        capture(output, "01-home", "热榜")
     find_label("热榜")
     time.sleep(3.5)  # Let the transient network toast clear before reviewing the persistent error state.
     capture(output, "01-explore-offline", "热榜")
@@ -329,6 +333,8 @@ def run(apk, output, baseline):
         tap("我")
         capture(output, "02-profile", "请先登录")
     else:
+        tap("进吧")
+        capture(output, "01-forums", "随便看看")
         review_guest_login(output)
     tap("设置")
     capture(output, "03-settings", "个性化")
@@ -336,7 +342,19 @@ def run(apk, output, baseline):
     capture(output, "04-appearance", "字体大小")
     if baseline:
         return
-    tap("字体大小")
+    tap_option("应用图标")
+    tap("旧图标")
+    tap_option("应用图标")
+    confirm_option("旧图标", True)
+    launcher = adb(
+        "shell", "cmd", "package", "resolve-activity", "--brief",
+        "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-p", PACKAGE,
+    ).decode()
+    if "MainActivityIconOld" not in launcher:
+        raise RuntimeError(f"The launcher did not select the classic icon: {launcher}")
+    capture(output, "launcher-classic-selected", "旧图标")
+    tap("新图标")
+    tap_option("字体大小")
     capture(output, "05-font-preview", "100%")
     back_to("夜间模式主题")
     back_to("个性化")

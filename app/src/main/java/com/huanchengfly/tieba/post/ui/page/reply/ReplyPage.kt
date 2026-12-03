@@ -57,6 +57,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -104,16 +106,13 @@ import com.huanchengfly.tieba.post.toastShort
 import com.huanchengfly.tieba.post.ui.common.theme.compose.LocalAppDarkTheme
 import com.huanchengfly.tieba.post.ui.page.destinations.LoginPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ReplyPageDestination
+import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyPanelType.EMOJI
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyPanelType.IMAGE
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyPanelType.NONE
 import com.huanchengfly.tieba.post.ui.utils.imeNestedScroll
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
-import com.huanchengfly.tieba.post.ui.widgets.compose.Dialog
-import com.huanchengfly.tieba.post.ui.widgets.compose.DialogNegativeButton
-import com.huanchengfly.tieba.post.ui.widgets.compose.DialogPositiveButton
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyBackHandler
-import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
 import com.huanchengfly.tieba.post.ui.widgets.edittext.widget.UndoableEditText
 import com.huanchengfly.tieba.post.utils.AccountUtil
 import com.huanchengfly.tieba.post.utils.Emoticon
@@ -173,14 +172,27 @@ internal fun ReplyPageContent(
     replyUserPortrait: String? = null,
     tbs: String? = null,
     accountId: String,
+    onThreadPublished: ((Long) -> Unit)? = null,
 ) {
-    val draft = remember(accountId, threadId, postId, subPostId) {
-        ReplyDrafts.target(accountId, threadId, postId, subPostId)
+    val newThread = onThreadPublished != null
+    val draft = remember(accountId, forumId, threadId, postId, subPostId) {
+        if (newThread) ReplyDrafts.threadTarget(accountId, forumId)
+        else ReplyDrafts.target(accountId, threadId, postId, subPostId)
+    }
+    val titleDraft = remember(accountId, forumId) { ReplyDrafts.threadTarget(accountId, forumId, title = true) }
+    var title by remember(titleDraft) { mutableStateOf("") }
+    var titleEdited by remember(titleDraft) { mutableStateOf(false) }
+    LaunchedEffect(newThread, titleDraft) {
+        if (newThread) {
+            val saved = ReplyDrafts.read(titleDraft)
+            if (!titleEdited) title = saved.orEmpty()
+        }
     }
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val submission by viewModel.submission.collectAsState()
-    val isReplying = submission is ReplySubmissionState.Sending || submission is ReplySubmissionState.Sent
+    val isReplying = submission is ReplySubmissionState.Sending ||
+        submission is ReplySubmissionState.Sent || submission is ReplySubmissionState.ThreadPublished
     val curKeyboardType by viewModel.uiState.collectPartialAsState(
         prop1 = ReplyUiState::replyPanelType,
         initial = NONE
@@ -237,6 +249,15 @@ internal fun ReplyPageContent(
             if (onSent.expInc.isEmpty()) context.toastShort(R.string.toast_reply_success_default)
             else context.toastShort(R.string.toast_reply_success, onSent.expInc)
             onBack()
+        }
+    }
+    val published = submission as? ReplySubmissionState.ThreadPublished
+    LaunchedEffect(published) {
+        if (published != null) {
+            ReplyDrafts.clear(draft)
+            ReplyDrafts.clear(titleDraft)
+            context.toastShort(R.string.post_published)
+            onThreadPublished?.invoke(published.threadId)
         }
     }
     BackHandler(enabled = isReplying) {}
@@ -329,13 +350,15 @@ internal fun ReplyPageContent(
         }
     }
 
-    val canSend = !isReplying && (curText.isNotBlank() || selectedImageList.isNotEmpty())
+    val canSend = !isReplying && (!newThread || title.isNotBlank()) &&
+        (curText.isNotBlank() || selectedImageList.isNotEmpty())
     fun submit() {
         viewModel.submit(ReplyRequest(
             content = getText(), forumId = forumId, forumName = forumName, threadId = threadId,
             tbs = tbs.orEmpty(), postId = postId, subPostId = subPostId, replyUserId = replyUserId,
             replyUserName = replyUserName, replyUserPortrait = replyUserPortrait,
             imageUris = selectedImageList, isOriginImage = isOriginImage, accountId = accountId,
+            newThreadTitle = if (newThread) title else null,
         ))
     }
 
@@ -346,9 +369,39 @@ internal fun ReplyPageContent(
         else Modifier
     )
 
+    fun getDispatchUri(): Uri {
+        return if (postId != null) {
+            Uri.parse("com.baidu.tieba://unidispatch/pb?obj_locate=comment_lzl_cut_guide&obj_source=wise&obj_name=index&obj_param2=chrome&has_token=0&qd=scheme&refer=tieba.baidu.com&wise_sample_id=3000232_2&hightlight_anchor_pid=${postId}&is_anchor_to_comment=1&comment_sort_type=0&fr=bpush&tid=${threadId}")
+        } else {
+            Uri.parse("com.baidu.tieba://unidispatch/pb?obj_locate=pb_reply&obj_source=wise&obj_name=index&obj_param2=chrome&has_token=0&qd=scheme&refer=tieba.baidu.com&wise_sample_id=3000232_2-99999_9&fr=bpush&tid=${threadId}")
+        }
+    }
+
+    fun launchOfficialApp() {
+        val intent = Intent(Intent.ACTION_VIEW).setData(getDispatchUri())
+            .setPackage("com.baidu.tieba")
+        val resolveInfos =
+            context.packageManager.queryIntentActivities(
+                intent,
+                PackageManager.MATCH_DEFAULT_ONLY
+            ).filter { it.activityInfo.packageName != context.packageName }
+        try {
+            if (resolveInfos.isNotEmpty()) {
+                context.startActivity(intent)
+            } else {
+                context.toastShort(R.string.toast_official_client_not_install)
+            }
+        } catch (e: ActivityNotFoundException) {
+            context.toastShort(R.string.toast_official_client_not_install)
+        }
+    }
+
     Column(modifier = parentModifier) {
         TopAppBar(
-            title = { Text(stringResource(R.string.title_reply)) },
+            title = {
+                Text(if (newThread) stringResource(R.string.title_post_in_forum, forumName) else stringResource(R.string.title_reply),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            },
             navigationIcon = { BackNavigationIcon(onBackPressed = { if (!isReplying) onBack() }) },
             actions = {
                 Text(
@@ -358,6 +411,20 @@ internal fun ReplyPageContent(
                 )
             },
         )
+        if (newThread) {
+            OutlinedTextField(
+                value = title,
+                onValueChange = {
+                    titleEdited = true
+                    title = it.replace("\n", "")
+                    ReplyDrafts.save(titleDraft, title)
+                },
+                label = { Text(stringResource(R.string.post_title_hint)) },
+                enabled = !isReplying,
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -406,7 +473,9 @@ internal fun ReplyPageContent(
                             addTextChangedListener(
                                 afterTextChanged = {
                                     val text = it?.toString().orEmpty()
-                                    if (viewModel.submission.value !is ReplySubmissionState.Sent) {
+                                    if (viewModel.submission.value !is ReplySubmissionState.Sent &&
+                                        viewModel.submission.value !is ReplySubmissionState.ThreadPublished
+                                    ) {
                                         edited = true
                                         curText = text
                                         ReplyDrafts.save(draft, text)
@@ -444,10 +513,15 @@ internal fun ReplyPageContent(
         val failure = submission as? ReplySubmissionState.Failed
         if (failure != null) {
             Text(
-                stringResource(R.string.toast_reply_failed, failure.errorCode, failure.errorMessage),
+                stringResource(R.string.post_send_failed, failure.errorCode, failure.errorMessage),
                 color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
+            if (!newThread && context.appPreferences.postOrReplyWarning) {
+                TextButton(onClick = ::launchOfficialApp, modifier = Modifier.padding(horizontal = 8.dp)) {
+                    Text(stringResource(R.string.button_official_client_reply))
+                }
+            }
         }
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -510,7 +584,7 @@ internal fun ReplyPageContent(
                 ) {
                     Icon(
                         imageVector = ImageVector.vectorResource(R.drawable.ms_send),
-                        contentDescription = stringResource(R.string.send_reply),
+                        contentDescription = stringResource(if (newThread) R.string.send_post else R.string.send_reply),
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -578,56 +652,6 @@ internal fun ReplyPageContent(
         }
     }
 
-    fun getDispatchUri(): Uri {
-        return if (postId != null) {
-            Uri.parse("com.baidu.tieba://unidispatch/pb?obj_locate=comment_lzl_cut_guide&obj_source=wise&obj_name=index&obj_param2=chrome&has_token=0&qd=scheme&refer=tieba.baidu.com&wise_sample_id=3000232_2&hightlight_anchor_pid=${postId}&is_anchor_to_comment=1&comment_sort_type=0&fr=bpush&tid=${threadId}")
-        } else {
-            Uri.parse("com.baidu.tieba://unidispatch/pb?obj_locate=pb_reply&obj_source=wise&obj_name=index&obj_param2=chrome&has_token=0&qd=scheme&refer=tieba.baidu.com&wise_sample_id=3000232_2-99999_9&fr=bpush&tid=${threadId}")
-        }
-    }
-
-    fun launchOfficialApp() {
-        val intent = Intent(Intent.ACTION_VIEW).setData(getDispatchUri())
-        val resolveInfos =
-            context.packageManager.queryIntentActivities(
-                intent,
-                PackageManager.MATCH_DEFAULT_ONLY
-            ).filter { it.activityInfo.packageName != context.packageName }
-        try {
-            if (resolveInfos.isNotEmpty()) {
-                context.startActivity(intent)
-            } else {
-                context.toastShort(R.string.toast_official_client_not_install)
-            }
-        } catch (e: ActivityNotFoundException) {
-            context.toastShort(R.string.toast_official_client_not_install)
-        }
-    }
-
-    val warningDialogState = rememberDialogState()
-    Dialog(
-        dialogState = warningDialogState,
-        title = { Text(text = stringResource(id = R.string.title_dialog_reply_warning)) },
-        buttons = {
-            DialogPositiveButton(
-                text = stringResource(id = R.string.button_official_client_reply),
-                onClick = { launchOfficialApp() }
-            )
-            DialogNegativeButton(text = stringResource(id = R.string.btn_continue_reply))
-            DialogNegativeButton(
-                text = stringResource(id = R.string.btn_cancel_reply),
-                onClick = { onBack() }
-            )
-        },
-    ) {
-        Text(stringResource(R.string.message_dialog_reply_warning))
-    }
-
-    LaunchedEffect(Unit) {
-        if (context.appPreferences.postOrReplyWarning) {
-            warningDialogState.show()
-        }
-    }
 }
 
 // TODO: 将软键盘状态相关逻辑抽离出来
@@ -645,6 +669,7 @@ fun ReplyPage(
     replyUserPortrait: String? = null,
     tbs: String? = null,
     tbsAccountId: String? = null,
+    newThread: Boolean = false,
     viewModel: ReplyViewModel = pageViewModel(),
 ) {
     val account = AccountUtil.LocalAccount.current
@@ -653,6 +678,7 @@ fun ReplyPage(
             recipient = replyUserName,
             onLogin = { navigator.navigate(LoginPageDestination) },
             onBack = { navigator.navigateUp() },
+            postingForum = forumName.takeIf { newThread },
         )
         return
     }
@@ -671,6 +697,10 @@ fun ReplyPage(
                 replyUserPortrait = replyUserPortrait,
                 tbs = tbs?.takeIf { it.isNotBlank() && tbsAccountId == account.uid } ?: account.tbs,
                 accountId = account.uid,
+                onThreadPublished = if (newThread) { id ->
+                    navigator.navigateUp()
+                    navigator.navigate(ThreadPageDestination(threadId = id, forumId = forumId))
+                } else null,
             )
         }
     }
@@ -678,16 +708,32 @@ fun ReplyPage(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ReplyLoginPrompt(recipient: String?, onLogin: () -> Unit, onBack: () -> Unit) {
+internal fun ReplyLoginPrompt(
+    recipient: String?,
+    onLogin: () -> Unit,
+    onBack: () -> Unit,
+    postingForum: String? = null,
+) {
     Surface(Modifier.fillMaxSize()) {
         Column {
             TopAppBar(
-                title = { Text(if (recipient.isNullOrBlank()) stringResource(R.string.title_reply)
-                    else stringResource(R.string.hint_reply, recipient), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = {
+                    Text(
+                        when {
+                            postingForum != null -> stringResource(R.string.title_post_in_forum, postingForum)
+                            recipient.isNullOrBlank() -> stringResource(R.string.title_reply)
+                            else -> stringResource(R.string.hint_reply, recipient)
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 navigationIcon = { BackNavigationIcon(onBackPressed = onBack) },
             )
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Button(onClick = onLogin, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.login_to_reply)) }
+                Button(onClick = onLogin, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(if (postingForum == null) R.string.login_to_reply else R.string.login_to_post))
+                }
             }
         }
     }

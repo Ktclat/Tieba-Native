@@ -48,7 +48,6 @@ open class AppPreferencesUtils private constructor(private val preferencesDataSt
         key = AppIconUtil.PREF_KEY_APP_ICON
     )
 
-    var useThemedIcon by DataStoreDelegates.boolean(defaultValue = false)
 
     var autoSign by DataStoreDelegates.boolean(defaultValue = false, key = "auto_sign")
 

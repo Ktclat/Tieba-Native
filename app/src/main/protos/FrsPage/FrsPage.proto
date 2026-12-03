@@ -61,6 +61,24 @@ message FrsPageRequest {
   FrsPageRequestData data = 1;
 }
 
+message ForumChannel {
+  string name = 1;
+  string jump_url = 2;
+}
+
+message ForumChannelCard {
+  repeated ForumChannel group_list = 3;
+}
+
+message ForumChannelEntrance {
+  string jump_url = 3;
+}
+
+message ForumChannels {
+  ForumChannelEntrance topbar_entrance = 1;
+  ForumChannelCard feed_card = 2;
+}
+
 message FrsPageResponseData {
   User user = 1;
   ForumInfo forum = 2;
@@ -79,6 +97,7 @@ message FrsPageResponseData {
   ActivityHead activity_head = 23;
   NavTabInfo nav_tab_info = 37;
   ForumRuleStatus forum_rule = 105;
+  ForumChannels forum_group = 120;
 }
 
 message FrsPageResponse {

@@ -5,6 +5,7 @@ import com.huanchengfly.tieba.post.api.SearchThreadFilter
 import com.huanchengfly.tieba.post.api.SearchThreadOrder
 import com.huanchengfly.tieba.post.api.models.*
 import com.huanchengfly.tieba.post.api.models.protos.addPost.AddPostResponse
+import com.huanchengfly.tieba.post.api.models.protos.addThread.AddThreadResponse
 import com.huanchengfly.tieba.post.api.models.protos.forumRecommend.ForumRecommendResponse
 import com.huanchengfly.tieba.post.api.models.protos.forumRuleDetail.ForumRuleDetailResponse
 import com.huanchengfly.tieba.post.api.models.protos.frsPage.FrsPageResponse
@@ -1368,6 +1369,15 @@ interface ITiebaApi {
      * @param postId 回复楼 ID，为空则回复贴子
      * @param replyUserId 楼中楼回复用户 ID
      */
+    fun addThreadFlow(
+        title: String,
+        content: String,
+        forumId: String,
+        forumName: String,
+        tbs: String,
+        nameShow: String?,
+    ): Flow<AddThreadResponse>
+
     fun addPostFlow(
         content: String,
         forumId: String,

@@ -3,12 +3,14 @@
 package com.huanchengfly.tieba.post.ui.page.main.explore
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Button
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -29,6 +31,7 @@ import com.huanchengfly.tieba.post.arch.GlobalEvent
 import com.huanchengfly.tieba.post.arch.emitGlobalEvent
 import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
+import com.huanchengfly.tieba.post.ui.page.destinations.LoginPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.SearchPageDestination
 import com.huanchengfly.tieba.post.ui.page.main.explore.concern.ConcernPage
 import com.huanchengfly.tieba.post.ui.page.main.explore.hot.HotPage
@@ -92,15 +95,13 @@ fun ExplorePage() {
     val account = LocalAccount.current
     val navigator = LocalNavigator.current
 
-    val loggedIn = remember(account) { account != null }
-
-    val pages = remember(loggedIn) {
-        listOfNotNull(
-            if (loggedIn) ExplorePageItem(
+    val pages = remember {
+        listOf(
+            ExplorePageItem(
                 "concern",
                 { Text(stringResource(R.string.title_concern)) },
-                { ConcernPage() }
-            ) else null,
+                { if (LocalAccount.current == null) FeedLoginPrompt() else ConcernPage() }
+            ),
             ExplorePageItem(
                 "personalized",
                 { Text(stringResource(R.string.title_personalized)) },
@@ -113,12 +114,12 @@ fun ExplorePage() {
             ),
         ).toImmutableList()
     }
-    val pagerState = rememberPagerState(initialPage = if (account != null) 1 else 0) { pages.size }
+    val pagerState = rememberPagerState(initialPage = if (account != null) 0 else 1) { pages.size }
     val coroutineScope = rememberCoroutineScope()
 
     if (LocalShouldLoad.current) {
         onGlobalEvent<GlobalEvent.Refresh>(
-            filter = { it.key == "explore" }
+            filter = { it.key == "home" }
         ) {
             coroutineScope.emitGlobalEvent(GlobalEvent.Refresh(pages[pagerState.currentPage].id))
         }
@@ -128,7 +129,7 @@ fun ExplorePage() {
         backgroundColor = Color.Transparent,
         topBar = {
             Toolbar(
-                title = stringResource(id = R.string.title_explore),
+                title = stringResource(id = R.string.title_main),
                 navigationIcon = accountNavIconIfCompact(),
                 actions = {
                     ActionItem(
@@ -154,6 +155,16 @@ fun ExplorePage() {
             userScrollEnabled = true,
         ) {
             pages[it].content()
+        }
+    }
+}
+
+@Composable
+private fun FeedLoginPrompt() {
+    val navigator = LocalNavigator.current
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Button(onClick = { navigator.navigate(LoginPageDestination) }) {
+            Text(stringResource(R.string.feed_following_guest))
         }
     }
 }

@@ -83,8 +83,6 @@ class PixelSearchNavigationTest {
     }
 
     @Test fun editAndSubmitChineseFromTheTopRightSearchButton() {
-        await(hasText("随便看看"))
-        clickTab("动态")
         await(hasText("热榜"))
         val searchAction = hasContentDescription(context.getString(R.string.title_search)) and hasClickAction()
         val button = compose.onNode(searchAction).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
@@ -161,7 +159,7 @@ class PixelSearchNavigationTest {
             }
         }
 
-        await(hasText("随便看看"))
+        await(hasText("热榜"))
         clickTab("我")
         click(hasText("设置") and hasClickAction())
         click(hasText(context.getString(R.string.title_block_settings)) and hasClickAction())
@@ -230,7 +228,7 @@ class PixelSearchNavigationTest {
         val stacked = hasText(context.getString(R.string.thread_tabs_layout_stack)) and selectable
         val navigationTitle = context.getString(R.string.title_visible_main_tabs)
         val confirm = hasText(context.getString(R.string.button_sure_default)) and hasClickAction()
-        val optional = listOf("首页", "动态", "消息")
+        val optional = listOf("首页", "进吧", "消息")
         val toggle = SemanticsMatcher.keyIsDefined(SemanticsProperties.ToggleableState)
         fun openPersonalization() {
             clickTab("我")
@@ -250,7 +248,7 @@ class PixelSearchNavigationTest {
             await(hasText("请先登录"))
         }
 
-        await(hasText("随便看看"))
+        await(hasText("热榜"))
         openPersonalization()
         openRow(layoutTitle)
         await(grid and isSelected())
@@ -284,12 +282,17 @@ class PixelSearchNavigationTest {
         }
         click(confirm)
         leaveSettings()
-        clickTab("动态")
-        await(hasText("热榜"))
+        clickTab("进吧")
+        await(hasText("随便看看"))
         clickTab("消息")
         await(hasText("登录后查看消息"))
+        await(hasText("聊天频道"))
+        await(hasText("回复我的"))
+        await(hasText("提到我的"))
+        click(hasContentDescription(context.getString(R.string.open_my_profile)) and hasClickAction())
+        compose.onNode(hasText("我") and selectable).assertIsSelected()
         clickTab("首页")
-        await(hasText("随便看看"))
+        await(hasText("热榜"))
     }
 
     @Test fun switchBetweenStandardAndFloatingNavigationInSettings() {
@@ -309,11 +312,11 @@ class PixelSearchNavigationTest {
             click(hasContentDescription(back))
             await(hasText("请先登录"))
             clickTab("首页")
-            await(hasText("随便看看"))
+            await(hasText("热榜"))
         }
         fun bounds(label: String) = compose.onNode(hasText(label) and selectable).fetchSemanticsNode().boundsInRoot
 
-        await(hasText("随便看看"))
+        await(hasText("热榜"))
         val standardFirst = bounds("首页")
         val standardLast = bounds("我")
         compose.capturePhoneReview("navigation-standard")
@@ -333,8 +336,8 @@ class PixelSearchNavigationTest {
         assertTrue("Floating navigation must clear the system navigation area",
             floatingFirst.bottom < standardFirst.bottom - 8 * density)
         compose.capturePhoneReview("navigation-floating-home")
-        clickTab("动态")
-        await(hasText("热榜"))
+        clickTab("进吧")
+        await(hasText("随便看看"))
         compose.capturePhoneReview("navigation-floating-explore")
         clickTab("消息")
         await(hasText("登录后查看消息"))

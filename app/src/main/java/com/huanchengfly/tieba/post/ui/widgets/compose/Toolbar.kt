@@ -55,6 +55,7 @@ import com.huanchengfly.tieba.post.ui.common.theme.compose.LocalDisplayPreferenc
 import com.huanchengfly.tieba.post.ui.common.windowsizeclass.WindowWidthSizeClass.Companion.Compact
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.LoginPageDestination
+import com.huanchengfly.tieba.post.ui.page.main.LocalOpenMainProfile
 import com.huanchengfly.tieba.post.utils.AccountUtil
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
 import com.huanchengfly.tieba.post.utils.StringUtil
@@ -73,9 +74,12 @@ private fun toolbarContentColor(): Color {
 }
 
 @Composable
-fun accountNavIconIfCompact(): (@Composable () -> Unit)? =
-    if (LocalWindowSizeClass.current.widthSizeClass == Compact) (@Composable { AccountNavIcon() })
-    else null
+fun accountNavIconIfCompact(): (@Composable () -> Unit)? {
+    val openProfile = LocalOpenMainProfile.current
+    return if (LocalWindowSizeClass.current.widthSizeClass == Compact) {
+        @Composable { AccountNavIcon(onClick = openProfile) }
+    } else null
+}
 
 @Composable
 fun AccountNavIcon(
@@ -87,16 +91,16 @@ fun AccountNavIcon(
     val currentAccount = LocalAccount.current
     if (spacer) Spacer(modifier = Modifier.width(12.dp))
     if (currentAccount == null) {
-        Image(
-            painter = rememberDrawablePainter(
-                drawable = ContextCompat.getDrawable(
-                    LocalContext.current,
-                    R.drawable.ic_brand_logo
-                )
-            ),
-            contentDescription = null,
-            modifier = Modifier.size(size)
+        val painter = rememberDrawablePainter(
+            ContextCompat.getDrawable(LocalContext.current, R.drawable.ic_brand_logo)
         )
+        if (onClick == null) {
+            Image(painter, contentDescription = null, modifier = Modifier.size(size))
+        } else {
+            IconButton(onClick = onClick) {
+                Image(painter, stringResource(R.string.open_my_profile), Modifier.size(size))
+            }
+        }
     } else {
         val context = LocalContext.current
         val menuState = rememberMenuState()
@@ -160,7 +164,7 @@ fun AccountNavIcon(
             Avatar(
                 data = StringUtil.getAvatarUrl(currentAccount.portrait),
                 size = size,
-                contentDescription = stringResource(id = R.string.title_switch_account_long_press)
+                contentDescription = stringResource(if (onClick == null) R.string.title_switch_account_long_press else R.string.open_my_profile)
             )
         }
     }

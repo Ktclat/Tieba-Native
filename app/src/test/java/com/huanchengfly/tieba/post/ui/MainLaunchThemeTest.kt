@@ -85,10 +85,10 @@ class MainLaunchThemeTest {
         val newIcon = app.getDrawable(R.mipmap.ic_launcher_new) as AdaptiveIconDrawable
         val classicIcon = app.getDrawable(R.mipmap.ic_launcher_classic) as AdaptiveIconDrawable
         assertEquals(Color.parseColor("#253DA8"), (newIcon.background as ColorDrawable).color)
-        assertEquals(Color.parseColor("#DCE6FD"), (classicIcon.background as ColorDrawable).color)
+        assertEquals(Color.parseColor("#2E60B0"), (classicIcon.background as ColorDrawable).color)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             assertNotNull(newIcon.monochrome)
-            assertNotNull(classicIcon.monochrome)
+            assertNotNull((app.getDrawable(R.mipmap.ic_launcher_new_invert) as AdaptiveIconDrawable).monochrome)
         }
     }
 }

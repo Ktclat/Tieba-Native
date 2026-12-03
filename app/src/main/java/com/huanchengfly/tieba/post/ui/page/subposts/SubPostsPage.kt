@@ -268,7 +268,11 @@ internal fun SubPostsContent(
     }
 
     val parentId = post?.get { id }?.takeIf { it > 0L } ?: postId
-    val replyForumId = forum?.get { id }?.takeIf { it > 0L } ?: forumId
+    val replyForumId = forum?.get { id }?.takeIf { it > 0L }
+        ?: thread?.get { this.forumId }?.takeIf { it > 0L }
+        ?: forumId
+    val replyForumName = forum?.get { name }?.takeIf { it.isNotBlank() }
+        ?: thread?.get { forumName }?.takeIf { it.isNotBlank() }
     fun openReply(args: ReplyArgs) = navigator.openReply(
         args.copy(tbs = anti?.get { tbs }?.takeIf { viewModel.uiState.value.loadedAccountId == account?.uid }),
         account?.uid,
@@ -278,7 +282,7 @@ internal fun SubPostsContent(
         viewModel.send(SubPostsUiIntent.LoadMore(replyForumId, threadId, parentId, page = currentPage + 1))
     }
 
-    val showReplyAction = !context.appPreferences.hideReply && post != null && !forum?.get { name }.isNullOrBlank()
+    val showReplyAction = !context.appPreferences.hideReply && post != null && replyForumId > 0L && replyForumName != null
     val actionScroll = rememberThreadActionScroll(postId)
     StateScreen(
         modifier = Modifier.fillMaxSize(),
@@ -298,11 +302,10 @@ internal fun SubPostsContent(
                     signedIn = account != null,
                     scroll = actionScroll,
                     onClickReply = {
-                        val forumName = forum?.get { name }.orEmpty()
                         openReply(
                             ReplyArgs(
                                 forumId = replyForumId,
-                                forumName = forumName,
+                                forumName = replyForumName.orEmpty(),
                                 threadId = threadId,
                                 postId = parentId,
                                 replyUserId = post?.get { author?.id?.takeIf { it > 0L } ?: author_id },
@@ -351,7 +354,7 @@ internal fun SubPostsContent(
                                         openReply(
                                             ReplyArgs(
                                                 forumId = replyForumId,
-                                                forumName = forum?.get { name } ?: "",
+                                                forumName = replyForumName.orEmpty(),
                                                 threadId = threadId,
                                                 postId = parentId,
                                                 replyUserId = it.author?.id?.takeIf { id -> id > 0L } ?: it.author_id.takeIf { id -> id > 0L },
@@ -405,7 +408,7 @@ internal fun SubPostsContent(
                                 openReply(
                                     ReplyArgs(
                                         forumId = replyForumId,
-                                        forumName = forum?.get { name } ?: "",
+                                        forumName = replyForumName.orEmpty(),
                                         threadId = threadId,
                                         postId = parentId,
                                         subPostId = it.id,

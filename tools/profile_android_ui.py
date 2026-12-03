@@ -148,7 +148,7 @@ def run_block(apk, directory, readings):
     adb("install", "-g", str(apk), timeout=120)
     launch_report = launch()
     (directory / "cold-start.txt").write_text(launch_report)
-    find_label("随便看看", recover_launcher=True)
+    find_label("热榜", recover_launcher=True, alternate_labels=("随便看看",))
     profile = find_label("我")
     press(profile)
     find_label("主题选择")
@@ -156,7 +156,7 @@ def run_block(apk, directory, readings):
     if min(home[1], profile[1]) < PHONE_HEIGHT * 0.75:
         raise RuntimeError("Expected both tab targets in the bottom navigation")
     press(home)
-    find_label("随便看看")
+    find_label("热榜", alternate_labels=("随便看看",))
 
     def switch_tabs():
         press(profile)
@@ -169,7 +169,7 @@ def run_block(apk, directory, readings):
     # An immediate page switch draws only a handful of frames; repeat to sample its tail.
     for repetition in range(1, 13):
         readings["switch_tabs"].append(measure(directory, "switch_tabs", repetition, switch_tabs))
-    find_label("随便看看")
+    find_label("热榜", alternate_labels=("随便看看",))
     (directory / "switch-tabs.json").write_text(json.dumps([summarize(batch) for batch in readings["switch_tabs"]]))
 
     seed_history()

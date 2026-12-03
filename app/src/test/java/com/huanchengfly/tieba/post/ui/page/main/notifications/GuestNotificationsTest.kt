@@ -64,9 +64,12 @@ class GuestNotificationsTest {
             }
         }
         compose.onNodeWithText("登录后查看消息").assertIsDisplayed()
-        compose.onNodeWithText(App.INSTANCE.getString(R.string.title_reply_me)).assertDoesNotExist()
-        compose.onNodeWithText(App.INSTANCE.getString(R.string.title_at_me)).assertDoesNotExist()
-        if (!standalone) compose.captureReviewImage(host, "notifications-guest-standard-phone.png")
+        compose.onNodeWithText(App.INSTANCE.getString(R.string.title_reply_me)).assertIsDisplayed()
+        compose.onNodeWithText(App.INSTANCE.getString(R.string.title_at_me)).assertIsDisplayed()
+        if (!standalone) {
+            compose.onNodeWithText(App.INSTANCE.getString(R.string.title_chat_channels)).assertIsDisplayed()
+            compose.captureReviewImage(host, "notifications-guest-standard-phone.png")
+        }
         compose.onNodeWithText("去登录").performClick()
         assertEquals(listOf(LoginPageDestination.route), routes)
     }

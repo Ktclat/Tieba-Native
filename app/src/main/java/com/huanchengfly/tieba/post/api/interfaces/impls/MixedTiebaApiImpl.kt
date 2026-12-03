@@ -51,6 +51,9 @@ import com.huanchengfly.tieba.post.api.models.WebUploadPicBean
 import com.huanchengfly.tieba.post.api.models.protos.addPost.AddPostRequest
 import com.huanchengfly.tieba.post.api.models.protos.addPost.AddPostRequestData
 import com.huanchengfly.tieba.post.api.models.protos.addPost.AddPostResponse
+import com.huanchengfly.tieba.post.api.models.protos.addThread.AddThreadRequest
+import com.huanchengfly.tieba.post.api.models.protos.addThread.AddThreadRequestData
+import com.huanchengfly.tieba.post.api.models.protos.addThread.AddThreadResponse
 import com.huanchengfly.tieba.post.api.models.protos.forumRecommend.ForumRecommendRequest
 import com.huanchengfly.tieba.post.api.models.protos.forumRecommend.ForumRecommendRequestData
 import com.huanchengfly.tieba.post.api.models.protos.forumRecommend.ForumRecommendResponse
@@ -1124,6 +1127,34 @@ object MixedTiebaApiImpl : ITiebaApi {
 
     override fun syncFlow(clientId: String?): Flow<Sync> =
         RetrofitTiebaApi.OFFICIAL_TIEBA_API.sync(clientId)
+
+    override fun addThreadFlow(
+        title: String,
+        content: String,
+        forumId: String,
+        forumName: String,
+        tbs: String,
+        nameShow: String?,
+    ): Flow<AddThreadResponse> = RetrofitTiebaApi.OFFICIAL_PROTOBUF_TIEBA_POST_API.addThreadFlow(
+        buildProtobufRequestBody(
+            AddThreadRequest(
+                AddThreadRequestData(
+                    common = buildCommonRequest(clientVersion = ClientVersion.TIEBA_V12_POST, tbs = tbs),
+                    tbs = tbs,
+                    anonymous = "0",
+                    vcode_tag = "12",
+                    new_vcode = "1",
+                    content = content,
+                    fid = forumId,
+                    kw = forumName,
+                    title = title,
+                    name_show = nameShow.orEmpty(),
+                ),
+            ),
+            clientVersion = ClientVersion.TIEBA_V12_POST,
+            oneShot = true,
+        )
+    )
 
     override fun addPostFlow(
         content: String,

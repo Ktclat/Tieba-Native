@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package tieba.addThread;
+
+option java_package = "com.huanchengfly.tieba.post.api.models.protos.addThread";
+
+import "CommonRequest.proto";
+import "Error.proto";
+import "PostAntiInfo.proto";
+
+message AddThreadRequest {
+    AddThreadRequestData data = 1;
+}
+
+message AddThreadRequestData {
+    CommonRequest common = 1;
+    string tbs = 4;
+    string anonymous = 6;
+    string vcode_tag = 16;
+    string new_vcode = 18;
+    string content = 19;
+    string fid = 26;
+    string kw = 27;
+    string title = 38;
+    string name_show = 75;
+}
+
+message AddThreadResponse {
+    Error error = 1;
+    AddThreadResponseData data = 2;
+}
+
+message AddThreadResponseData {
+    string tid = 2;
+    string pid = 3;
+    string msg = 5;
+    PostAntiInfo info = 14;
+}

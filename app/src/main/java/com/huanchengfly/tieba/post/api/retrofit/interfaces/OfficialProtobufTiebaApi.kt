@@ -1,6 +1,7 @@
 package com.huanchengfly.tieba.post.api.retrofit.interfaces
 
 import com.huanchengfly.tieba.post.api.models.protos.addPost.AddPostResponse
+import com.huanchengfly.tieba.post.api.models.protos.addThread.AddThreadResponse
 import com.huanchengfly.tieba.post.api.models.protos.forumRecommend.ForumRecommendResponse
 import com.huanchengfly.tieba.post.api.models.protos.forumRuleDetail.ForumRuleDetailResponse
 import com.huanchengfly.tieba.post.api.models.protos.frsPage.FrsPageResponse
@@ -82,6 +83,9 @@ interface OfficialProtobufTiebaApi {
     fun addPostFlow(
         @Body body: MyMultipartBody,
     ): Flow<AddPostResponse>
+
+    @POST("/c/c/thread/add?format=protobuf")
+    fun addThreadFlow(@Body body: MyMultipartBody): Flow<AddThreadResponse>
 
     @POST("/c/s/searchSug?cmd=309438&format=protobuf")
     fun searchSugFlow(

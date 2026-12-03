@@ -199,7 +199,7 @@ class PixelBackGestureTest {
             runBlocking { store.edit { it.remove(PredictiveBackKey) } }
             val launcher = checkNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
             ActivityScenario.launch<MainActivityV2>(launcher).use {
-                awaitLabel("随便看看")
+                awaitLabel("热榜")
                 tap("我")
                 tap("设置")
                 tap("个性化")
@@ -225,10 +225,10 @@ class PixelBackGestureTest {
 
     @Test fun cancelAndCommitFromOppositeEdgesOnTabsAndNestedPages() {
         ActivityScenario.launch(MainActivityV2::class.java).use { scenario ->
-            awaitLabel("随便看看")
+            awaitLabel("热榜")
             tap("我")
-            gesture("tab-left-cancel", left = true, cancel = true, source = "请先登录", destination = "随便看看")
-            gesture("tab-right-commit", left = false, cancel = false, source = "请先登录", destination = "随便看看")
+            gesture("tab-left-cancel", left = true, cancel = true, source = "请先登录", destination = "热榜")
+            gesture("tab-right-commit", left = false, cancel = false, source = "请先登录", destination = "热榜")
             tap("我")
             tap("设置")
             tap("个性化")

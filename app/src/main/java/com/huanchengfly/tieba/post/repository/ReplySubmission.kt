@@ -25,6 +25,7 @@ internal data class ReplyRequest(
     val imageUris: List<String> = emptyList(),
     val isOriginImage: Boolean = false,
     val accountId: String? = null,
+    val newThreadTitle: String? = null,
 ) {
     fun contentWithImages(images: List<UploadPictureResultBean>): String = buildString {
         if ((subPostId ?: 0L) > 0 && !replyUserName.isNullOrBlank()) {
@@ -48,9 +49,10 @@ internal sealed interface ReplySubmissionState {
     data object Sending : ReplySubmissionState
     data class Failed(val errorCode: Int, val errorMessage: String) : ReplySubmissionState
     data class Sent(val event: GlobalEvent.ReplySuccess, val expInc: String) : ReplySubmissionState
+    data class ThreadPublished(val threadId: Long) : ReplySubmissionState
 }
 
-internal class ReplySubmission(private val send: suspend (ReplyRequest) -> ReplySubmissionState.Sent) {
+internal class ReplySubmission(private val send: suspend (ReplyRequest) -> ReplySubmissionState) {
     private val status = MutableStateFlow<ReplySubmissionState>(ReplySubmissionState.Idle)
     val state = status.asStateFlow()
 
@@ -61,7 +63,7 @@ internal class ReplySubmission(private val send: suspend (ReplyRequest) -> Reply
         scope.launch {
             try {
                 val sent = send(request)
-                emitGlobalEventSuspend(sent.event)
+                if (sent is ReplySubmissionState.Sent) emitGlobalEventSuspend(sent.event)
                 status.value = sent
             } catch (cancelled: CancellationException) {
                 throw cancelled

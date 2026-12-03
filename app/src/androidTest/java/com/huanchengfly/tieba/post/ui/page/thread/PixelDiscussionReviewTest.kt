@@ -135,7 +135,7 @@ class PixelDiscussionReviewTest {
         val list = compose.onNodeWithTag("discussion")
         list.performScrollToIndex(0)
         list.performTouchInput { swipeUp() }
-        returnAction.assertIsDisplayed()
+        returnAction.assertDoesNotExist()
         replyAction.assertDoesNotExist()
         compose.capturePhoneReview("discussion-actions-hidden")
         list.performTouchInput { swipeDown() }

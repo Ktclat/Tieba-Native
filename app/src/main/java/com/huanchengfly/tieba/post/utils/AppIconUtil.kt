@@ -18,11 +18,6 @@ object LauncherIcons {
 
     val ICONS = persistentListOf(NEW_ICON, NEW_ICON_THEMED, NEW_ICON_INVERT, OLD_ICON)
 
-    val SUPPORT_THEMED_ICON = persistentListOf(NEW_ICON)
-    val THEMED_ICON_MAPPING = mapOf(
-        NEW_ICON to NEW_ICON_THEMED,
-    )
-
     const val OLD_LAUNCHER_ICON = "com.huanchengfly.tieba.post.activities.MainActivity"
 }
 
@@ -35,16 +30,10 @@ object AppIconUtil {
     private val appPreferences: AppPreferencesUtils
         get() = context.appPreferences
 
-    fun setIcon(
-        icon: String = appPreferences.appIcon ?: LauncherIcons.NEW_ICON,
-        isThemed: Boolean = appPreferences.useThemedIcon,
-    ) {
-        val useThemedIcon = isThemed && LauncherIcons.SUPPORT_THEMED_ICON.contains(icon)
-        var newIcon = if (LauncherIcons.ICONS.contains(icon)) {
-            icon
-        } else LauncherIcons.DEFAULT_ICON
-        if (useThemedIcon) {
-            newIcon = LauncherIcons.THEMED_ICON_MAPPING[newIcon] ?: newIcon
+    fun setIcon(icon: String = appPreferences.appIcon ?: LauncherIcons.NEW_ICON) {
+        val newIcon = when (icon) {
+            LauncherIcons.OLD_ICON, LauncherIcons.NEW_ICON_INVERT -> icon
+            else -> LauncherIcons.NEW_ICON
         }
         val manager = context.packageManager
         val target = ComponentName(context, newIcon)

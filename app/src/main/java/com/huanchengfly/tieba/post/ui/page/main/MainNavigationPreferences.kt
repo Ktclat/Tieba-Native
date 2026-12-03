@@ -10,7 +10,7 @@ internal object MainNavigationPreferences : DataMigration<Preferences> {
     val key = stringSetPreferencesKey("visibleMainTabs")
     val options = mapOf(
         "home" to R.string.title_main,
-        "explore" to R.string.title_explore,
+        "explore" to R.string.title_enter_forums,
         "notification" to R.string.title_notifications,
     )
     private val legacyHideExplore = booleanPreferencesKey("hideExplore")

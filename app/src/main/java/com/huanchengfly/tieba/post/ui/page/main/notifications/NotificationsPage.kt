@@ -25,6 +25,7 @@ import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.LoginPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.SearchPageDestination
 import com.huanchengfly.tieba.post.ui.page.main.notifications.list.NotificationsListPage
+import com.huanchengfly.tieba.post.ui.page.thread.tabs.ThreadTabsButton
 import com.huanchengfly.tieba.post.ui.page.main.notifications.list.NotificationsType
 import com.huanchengfly.tieba.post.ui.widgets.compose.ActionItem
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
@@ -58,17 +59,23 @@ private fun NotificationInbox(initialTab: Int, standalone: Boolean) {
     val navigator = LocalNavigator.current
     val accountId = LocalAccount.current?.uid
     val types = NotificationsType.entries
-    val pager = rememberPagerState(initialPage = initialTab.coerceIn(types.indices)) { types.size }
+    val tabsCount = types.size + if (standalone) 0 else 1
+    val pager = rememberPagerState(initialPage = initialTab.coerceIn(0, tabsCount - 1)) { tabsCount }
+    fun noticeAt(index: Int): NotificationsType? = types.getOrNull(index - if (standalone) 0 else 1)
     val tabs: @Composable ColumnScope.() -> Unit = {
-        if (accountId != null) {
-            PrimaryTabRow(selectedTabIndex = pager.currentPage, divider = {}, containerColor = Color.Transparent) {
-                types.forEachIndexed { index, type ->
-                    Tab(
-                        selected = pager.currentPage == index,
-                        onClick = { pager.requestScrollToPage(index) },
-                        text = { Text(stringResource(if (type == NotificationsType.ReplyMe) R.string.title_reply_me else R.string.title_at_me)) },
-                    )
-                }
+        PrimaryTabRow(selectedTabIndex = pager.currentPage, divider = {}, containerColor = Color.Transparent) {
+            repeat(tabsCount) { index ->
+                Tab(
+                    selected = pager.currentPage == index,
+                    onClick = { pager.requestScrollToPage(index) },
+                    text = {
+                        Text(stringResource(when (noticeAt(index)) {
+                            NotificationsType.ReplyMe -> R.string.title_reply_me
+                            NotificationsType.AtMe -> R.string.title_at_me
+                            null -> R.string.title_chat_channels
+                        }))
+                    },
+                )
             }
         }
     }
@@ -90,6 +97,7 @@ private fun NotificationInbox(initialTab: Int, standalone: Boolean) {
                         ActionItem(icon = ImageVector.vectorResource(R.drawable.ms_search), contentDescription = stringResource(R.string.title_search)) {
                             navigator.navigate(SearchPageDestination)
                         }
+                        ThreadTabsButton(navigator)
                     },
                     content = tabs,
                 )
@@ -114,10 +122,12 @@ private fun NotificationInbox(initialTab: Int, standalone: Boolean) {
                 state = pager,
                 contentPadding = padding,
                 verticalAlignment = Alignment.Top,
-                key = { types[it].name },
+                key = { noticeAt(it)?.name ?: "channels" },
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
-                NotificationsListPage(types[page], accountId)
+                val notice = noticeAt(page)
+                if (notice == null) ForumChannelsPage(accountId)
+                else NotificationsListPage(notice, accountId)
             }
         }
     }

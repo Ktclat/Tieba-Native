@@ -83,6 +83,8 @@ import com.huanchengfly.tieba.post.toastShort
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumDetailPageDestination
+import com.huanchengfly.tieba.post.ui.page.destinations.LoginPageDestination
+import com.huanchengfly.tieba.post.ui.page.destinations.ReplyPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumSearchPostPageDestination
 import com.huanchengfly.tieba.post.ui.page.thread.tabs.ThreadTabsButton
 import com.huanchengfly.tieba.post.ui.page.forum.threadlist.ForumThreadListPage
@@ -526,7 +528,16 @@ internal fun ForumContent(
                                     }
 
                                     else -> {
-                                        context.toastShort(R.string.toast_feature_unavailable)
+                                        val id = forumInfo?.get { this.id }?.takeIf { it > 0L }
+                                        val destinationName = forumInfo?.get { name }?.takeIf { it.isNotBlank() }
+                                        if (id != null && destinationName != null) {
+                                            navigator.navigate(ReplyPageDestination(
+                                                forumId = id, forumName = destinationName, threadId = 0L, newThread = true,
+                                            ))
+                                            if (account == null) navigator.navigate(LoginPageDestination)
+                                        } else {
+                                            context.toastShort(R.string.post_forum_loading)
+                                        }
                                     }
                                 }
                             },

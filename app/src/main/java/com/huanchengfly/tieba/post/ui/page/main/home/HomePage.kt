@@ -315,7 +315,7 @@ fun HomePage(
     }
     if (active) {
         onGlobalEvent<GlobalEvent.Refresh>(
-            filter = { it.key == "home" }
+            filter = { it.key == "explore" }
         ) {
             viewModel.send(HomeUiIntent.Refresh)
         }
@@ -351,7 +351,7 @@ fun HomePage(
         backgroundColor = Color.Transparent,
         topBar = {
             Toolbar(
-                title = stringResource(id = R.string.title_main),
+                title = stringResource(id = R.string.title_enter_forums),
                 navigationIcon = accountNavIconIfCompact(),
                 actions = {
                     ActionItem(

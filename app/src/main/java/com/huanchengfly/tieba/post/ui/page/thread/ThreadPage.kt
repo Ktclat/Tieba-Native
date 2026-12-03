@@ -541,10 +541,12 @@ fun ThreadPage(
     val threadTitle = remember(thread) {
         thread?.get { title } ?: ""
     }
-    val curForumId = remember(forumId, forum) {
-        forum?.get { id }?.takeIf { it > 0 } ?: forumId?.takeIf { it > 0 }
-    }
-    val curForumName = remember(forum) { forum?.get { name } }
+    val curForumId = forum?.get { id }?.takeIf { it > 0 }
+        ?: topic?.forumId?.takeIf { it > 0 }
+        ?: forumId?.takeIf { it > 0 }
+    val curForumName = forum?.get { name }?.takeIf { it.isNotBlank() }
+        ?: topic?.forumInfo?.name?.takeIf { it.isNotBlank() }
+        ?: topic?.forumName?.takeIf { it.isNotBlank() }
     val curTbs = remember(anti) { anti?.get { tbs } }
     val currentAccount = LocalAccount.current
     fun openReply(args: ReplyArgs) = navigator.openReply(
@@ -964,9 +966,8 @@ fun ThreadPage(
     }
 
     val showReplyAction = !context.appPreferences.hideReply
-    val swipeToAuthor by context.dataStore.collectPreferenceAsState(ThreadAuthorSwipeKey, false)
-    val topicAuthorId = (author?.get() ?: firstPost?.get { this.author } ?: topic?.author)
-        ?.takeUnless { it.hidesCommentIdentity }?.id?.takeIf { it > 0L }
+    val swipeToAuthor by context.dataStore.collectPreferenceAsState(ThreadAuthorSwipeKey, true)
+    val topicAuthorId = threadAuthorId(firstPost?.get(), topic, author?.get())
     val actionScroll = rememberThreadActionScroll(threadId)
     ProvideNavigator(navigator = navigator) {
         MyScaffold(
@@ -999,7 +1000,7 @@ fun ThreadPage(
                         openReply(
                             ReplyArgs(
                                 forumId = curForumId ?: 0,
-                                forumName = forum?.get { name }.orEmpty(),
+                                forumName = curForumName.orEmpty(),
                                 threadId = threadId,
                             )
                         )
@@ -1475,14 +1476,21 @@ internal fun threadActionsClearance(showReply: Boolean, showReturnToTopic: Boole
     return if (count == 0) 0.dp else threadActionSize * count + threadActionSpacing * (count - 1) + 24.dp
 }
 
+internal fun threadAuthorId(firstPost: Post?, topic: ThreadInfo?, author: User?): Long? {
+    val identities = listOfNotNull(firstPost?.author, topic?.author, author)
+    if (identities.any { it.hidesCommentIdentity }) return null
+    return sequenceOf(firstPost?.author?.id, firstPost?.author_id, topic?.author?.id, topic?.authorId, author?.id)
+        .firstOrNull { it != null && it > 0L }
+}
+
 internal val ThreadAuthorSwipeKey = booleanPreferencesKey("threadAuthorSwipe")
 
 @Composable
 internal fun Modifier.swipeToThreadAuthor(authorId: Long, open: (Long) -> Unit): Modifier {
     val onOpen by rememberUpdatedState(open)
     return pointerInput(authorId) {
-        val edge = 32.dp.toPx()
-        val threshold = 72.dp.toPx()
+        val edge = 24.dp.toPx()
+        val threshold = 56.dp.toPx()
         val slop = viewConfiguration.touchSlop
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
@@ -1493,15 +1501,16 @@ internal fun Modifier.swipeToThreadAuthor(authorId: Long, open: (Long) -> Unit):
                 val change = event.changes.singleOrNull()?.takeIf { it.id == down.id } ?: break
                 if (change.isConsumed) break
                 val movement = change.position - down.position
-                if (!draggingRight && (movement.x < -slop || kotlin.math.abs(movement.y) > slop && kotlin.math.abs(movement.y) >= movement.x)) break
+                val vertical = kotlin.math.abs(movement.y)
+                if (!draggingRight && (movement.x < -slop || vertical > slop && vertical >= movement.x)) break
                 if (!change.pressed) {
-                    if (draggingRight && movement.x >= threshold && movement.x > 1.5f * kotlin.math.abs(movement.y)) {
+                    if (draggingRight && movement.x >= threshold && movement.x > 1.25f * vertical) {
                         change.consume()
                         onOpen(authorId)
                     }
                     break
                 }
-                if (!draggingRight) draggingRight = movement.x >= threshold && movement.x > 1.5f * kotlin.math.abs(movement.y)
+                if (!draggingRight) draggingRight = movement.x > slop && movement.x > 1.25f * vertical
                 if (draggingRight) change.consume()
             }
         }
@@ -1522,9 +1531,11 @@ internal fun ThreadFloatingActions(
     scroll: MainNavigationScrollState? = null,
 ) {
     val visible by remember(scroll) { derivedStateOf { scroll == null || scroll.hiddenFraction < 1f } }
-    if (onReturnToTopic == null && (!visible || onClickReply == null)) return
+    if (!visible || onReturnToTopic == null && onClickReply == null) return
     Column(
-        modifier = Modifier.navigationBarsPadding(),
+        modifier = Modifier.navigationBarsPadding().graphicsLayer {
+            translationY = (size.height + 32.dp.toPx()) * (scroll?.hiddenFraction ?: 0f)
+        },
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(threadActionSpacing),
     ) {
@@ -1534,34 +1545,24 @@ internal fun ThreadFloatingActions(
                     scroll?.reveal()
                     onReturnToTopic()
                 },
-                modifier = Modifier.size(threadActionSize).graphicsLayer {
-                    if (onClickReply != null) {
-                        translationY = (threadActionSize + threadActionSpacing).toPx() * (scroll?.hiddenFraction ?: 0f)
-                    }
-                },
+                modifier = Modifier.size(threadActionSize),
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
             ) {
-                Icon(ImageVector.vectorResource(R.drawable.ms_vertical_align_top),
-                    stringResource(R.string.thread_return_to_topic), Modifier.size(20.dp))
+                Icon(
+                    ImageVector.vectorResource(R.drawable.ms_vertical_align_top),
+                    stringResource(R.string.thread_return_to_topic),
+                    Modifier.size(20.dp),
+                )
             }
         }
         if (onClickReply != null) {
-            Box(Modifier.size(threadActionSize)) {
-                if (visible) SmallFloatingActionButton(
-                    onClick = onClickReply,
-                    modifier = Modifier.fillMaxSize().graphicsLayer {
-                        val fraction = scroll?.hiddenFraction ?: 0f
-                        translationY = (size.height + 16.dp.toPx()) * fraction
-                        alpha = ((1f - fraction) * 4f).coerceAtMost(1f)
-                    },
-                ) {
-                    Icon(
-                        ImageVector.vectorResource(R.drawable.ms_edit),
-                        contentDescription = stringResource(if (signedIn) R.string.tip_reply_thread else R.string.login_to_reply),
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+            SmallFloatingActionButton(onClick = onClickReply, modifier = Modifier.size(threadActionSize)) {
+                Icon(
+                    ImageVector.vectorResource(R.drawable.ms_edit),
+                    contentDescription = stringResource(if (signedIn) R.string.tip_reply_thread else R.string.login_to_reply),
+                    modifier = Modifier.size(20.dp),
+                )
             }
         }
     }

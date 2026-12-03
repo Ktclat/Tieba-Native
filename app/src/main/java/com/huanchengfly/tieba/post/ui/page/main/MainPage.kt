@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -58,6 +59,8 @@ import com.ramcosta.composedestinations.annotation.RootNavGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+
+internal val LocalOpenMainProfile = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 internal fun mainNavigationType(width: WindowWidthSizeClass, posture: DevicePosture): MainNavigationType =
     when (width) {
@@ -128,20 +131,16 @@ fun MainPage(
                     selectedIcon = R.drawable.ms_home_filled,
                     title = { stringResource(id = R.string.title_main) },
                     content = {
-                        HomePage(
-                            canOpenExplore = "explore" in tabs
-                        ) {
-                            selection.select("explore")
-                        }
+                        ExplorePage()
                     }
                 ),
                 NavigationItem(
                     id = "explore",
-                    icon = R.drawable.ms_explore,
-                    selectedIcon = R.drawable.ms_explore_filled,
-                    title = { stringResource(id = R.string.title_explore) },
+                    icon = R.drawable.ms_forum,
+                    selectedIcon = R.drawable.ms_forum,
+                    title = { stringResource(id = R.string.title_enter_forums) },
                     content = {
-                        ExplorePage()
+                        HomePage(canOpenExplore = "home" in tabs) { selection.select("home") }
                     }
                 ),
                 NavigationItem(
@@ -225,7 +224,10 @@ fun MainPage(
                         else -> Modifier.padding(paddingValues)
                     }
                     // The feed can draw behind the pill, with trailing scroll space for the last item.
-                    CompositionLocalProvider(LocalFloatingFeedClearance provides if (feedUnderToolbar) 96.dp else 0.dp) {
+                    CompositionLocalProvider(
+                        LocalFloatingFeedClearance provides if (feedUnderToolbar) 96.dp else 0.dp,
+                        LocalOpenMainProfile provides { selection.select("user") },
+                    ) {
                         MainTabHost(
                             selectedId = selectedId,
                             navigationItems = navigationItems,

@@ -9,7 +9,7 @@ import com.huanchengfly.tieba.post.toMD5
 import java.util.concurrent.Executors
 
 internal object ReplyDrafts {
-    data class Target(val hash: String, val legacyHash: String, val accountId: String)
+    data class Target(val hash: String, val legacyHash: String?, val accountId: String)
 
     private val worker = Executors.newSingleThreadExecutor()
     private val dispatcher = worker.asCoroutineDispatcher()
@@ -20,10 +20,13 @@ internal object ReplyDrafts {
         return Target("reply:${accountId}:$path", path.toMD5(), accountId)
     }
 
+    fun threadTarget(accountId: String, forumId: Long, title: Boolean = false): Target =
+        Target("thread:$accountId:$forumId:${if (title) "title" else "content"}", null, accountId)
+
     suspend fun read(target: Target): String? = withContext(dispatcher) {
         LitePal.where("hash = ?", target.hash).findFirst(Draft::class.java)?.content ?: run {
             // The previous schema did not store an owner. Claim it only on a single-account device.
-            if (AccountUtil.allAccounts.singleOrNull()?.uid != target.accountId) return@run null
+            if (target.legacyHash == null || AccountUtil.allAccounts.singleOrNull()?.uid != target.accountId) return@run null
             val previous = LitePal.where("hash = ?", target.legacyHash).findFirst(Draft::class.java)
             if (previous != null) previous.setHash(target.hash).save()
             previous?.content
