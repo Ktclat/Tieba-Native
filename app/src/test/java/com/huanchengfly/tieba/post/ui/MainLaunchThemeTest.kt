@@ -79,7 +79,7 @@ class MainLaunchThemeTest {
             ComponentName(app, component), PackageManager.MATCH_DISABLED_COMPONENTS,
         ).icon
 
-        assertEquals(R.mipmap.ic_launcher_new, entryIcon(LauncherIcons.NEW_ICON))
+        assertEquals(R.mipmap.ic_launcher_new, entryIcon(LauncherIcons.DEFAULT_LAUNCHER_ALIAS))
         assertEquals(R.mipmap.ic_launcher_classic, entryIcon(LauncherIcons.OLD_ICON))
 
         val newIcon = app.getDrawable(R.mipmap.ic_launcher_new) as AdaptiveIconDrawable

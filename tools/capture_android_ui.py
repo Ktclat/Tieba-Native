@@ -40,6 +40,7 @@ def configure_phone():
     deadline = time.monotonic() + 15
     while time.monotonic() < deadline:
         if adb("shell", "settings", "get", "secure", "navigation_mode").strip() == b"2":
+            adb("shell", "cmd", "statusbar", "collapse")
             return
         time.sleep(0.3)
     raise RuntimeError("SystemUI did not switch to gesture navigation")
@@ -344,14 +345,19 @@ def run(apk, output, baseline):
         return
     tap_option("应用图标")
     tap("旧图标")
+
+    def classic_launcher(tree):
+        if not any(labelled_nodes(tree, "应用图标")):
+            return None
+        output = adb(
+            "shell", "cmd", "package", "resolve-activity", "--brief",
+            "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-p", PACKAGE,
+        ).decode()
+        return True if "MainActivityIconOld" in output else None
+
+    wait_for_match("the classic launcher while settings stay open", classic_launcher)
     tap_option("应用图标")
     confirm_option("旧图标", True)
-    launcher = adb(
-        "shell", "cmd", "package", "resolve-activity", "--brief",
-        "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-p", PACKAGE,
-    ).decode()
-    if "MainActivityIconOld" not in launcher:
-        raise RuntimeError(f"The launcher did not select the classic icon: {launcher}")
     capture(output, "launcher-classic-selected", "旧图标")
     tap("新图标")
     tap_option("字体大小")
