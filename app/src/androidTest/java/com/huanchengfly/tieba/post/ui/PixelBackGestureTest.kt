@@ -200,6 +200,7 @@ class PixelBackGestureTest {
             val launcher = checkNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
             ActivityScenario.launch<MainActivityV2>(launcher).use {
                 awaitLabel("热榜")
+                SystemClock.sleep(3_500) // Allow the offline feed's system toast to clear before visual comparisons.
                 tap("我")
                 tap("设置")
                 tap("个性化")

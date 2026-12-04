@@ -214,16 +214,6 @@ internal fun ReplyPageContent(
         return editTextView?.text?.toString().orEmpty()
     }
 
-    fun setText(text: String) {
-        if (editTextView != null) {
-            editTextView?.setText(StringUtil.getEmoticonContent(editTextView!!, text))
-            editTextView?.setSelection(text.length)
-        } else {
-            initialText = text
-            waitEditTextToSet = true
-        }
-    }
-
     fun insertEmoticon(text: String) {
         editTextView?.apply {
             val buffer = editableText
@@ -239,7 +229,19 @@ internal fun ReplyPageContent(
     var edited by remember(draft) { mutableStateOf(false) }
     LaunchedEffect(draft) {
         val saved = ReplyDrafts.read(draft)
-        if (!edited && !saved.isNullOrEmpty()) setText(saved)
+        if (edited || saved.isNullOrEmpty()) return@LaunchedEffect
+        val editor = editTextView
+        if (editor == null) {
+            initialText = saved
+            waitEditTextToSet = true
+        } else {
+            editor.post {
+                if (!edited && editTextView === editor) {
+                    editor.setText(StringUtil.getEmoticonContent(editor, saved))
+                    editor.setSelection(saved.length)
+                }
+            }
+        }
     }
     val textLength = curText.length
     val onSent = submission as? ReplySubmissionState.Sent
