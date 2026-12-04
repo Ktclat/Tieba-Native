@@ -57,7 +57,8 @@ class SortAndSignInterceptor(private val appSecret: String) : Interceptor {
                     .build()
             }
 
-            body is MyMultipartBody && body.contains(Param.CLIENT_VERSION) && !body.contains(Param.SIGN) -> {
+            body is MyMultipartBody &&
+                    (body.contains(Param.CLIENT_VERSION) || body.contains("BDUSS")) && !body.contains(Param.SIGN) -> {
                 val builder = body.newBuilder()
                 val fileParts = mutableListOf<MyMultipartBody.Part>()
                 body.parts.forEach {

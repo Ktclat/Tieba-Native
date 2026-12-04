@@ -283,6 +283,7 @@ object RetrofitTiebaApi {
                 Header.X_BD_DATA_TYPE to { "protobuf" },
             ),
             stParamInterceptor,
+            sortAndSignInterceptor,
         )
     }
 

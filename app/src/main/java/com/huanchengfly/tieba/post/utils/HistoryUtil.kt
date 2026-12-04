@@ -1,6 +1,7 @@
 package com.huanchengfly.tieba.post.utils
 
 import com.huanchengfly.tieba.post.models.database.History
+import com.huanchengfly.tieba.post.ui.page.settings.backup.BackupVisit
 import com.huanchengfly.tieba.post.utils.extension.findFlow
 import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
@@ -76,6 +77,28 @@ object HistoryUtil {
             LitePal.where("type = ? AND data IN ($placeholders)", TYPE_THREAD.toString(), *chunk.toTypedArray())
                 .select("data", "extras").order(ORDER).find<History>()
         }
+
+    internal suspend fun exportVisits(): List<BackupVisit> = withContext(Dispatchers.IO) {
+        writer.submit<List<BackupVisit>> {
+            LitePal.order(ORDER).find<History>().map {
+                BackupVisit(it.title, it.data, it.type, it.timestamp, it.count, it.extras, it.avatar, it.username)
+            }
+        }.get()
+    }
+
+    internal suspend fun importVisits(visits: List<BackupVisit>) = withContext(Dispatchers.IO) {
+        writer.submit {
+            for (visit in visits) {
+                val existing = LitePal.where("type = ? AND data = ?", visit.type.toString(), visit.data)
+                    .findFirst(History::class.java)
+                if (existing != null && existing.timestamp >= visit.timestamp) continue
+                val row = History(visit.title, visit.data, visit.type, visit.timestamp,
+                    maxOf(visit.count, existing?.count ?: 0), visit.extras, visit.avatar, visit.username)
+                if (existing == null) row.saveThrows() else row.update(existing.id)
+            }
+            threadChanges.value += 1L
+        }.get()
+    }
 
     val all: List<History>
         get() = LitePal.order(ORDER).limit(PAGE_SIZE).find<History>()

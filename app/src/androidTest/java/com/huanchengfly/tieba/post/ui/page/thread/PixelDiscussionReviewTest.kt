@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -26,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
@@ -92,6 +94,40 @@ class PixelDiscussionReviewTest {
             file.outputStream().use { source.copyTo(it) }
         }
         return PicContentRender(Uri.fromFile(file).toString(), "", false, 0, 720, 284, name)
+    }
+
+    @Test fun swipeRightTranslatesThreadAndCommitsOnlyPastThreshold() {
+        var exits = 0
+        val activity = compose.activity
+        compose.runOnUiThread {
+            activity.setContent {
+                TiebaLiteTheme {
+                    ThreadAuthorSwipeArea(
+                        authorId = null,
+                        onOpen = {},
+                        onBack = { exits++ },
+                        confirmBack = true,
+                        modifier = Modifier.fillMaxSize().testTag("thread-swipe-area"),
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("thread-swipe-content"))
+                    }
+                }
+            }
+        }
+        val swipe = compose.onNodeWithTag("thread-swipe-area")
+        val content = compose.onNodeWithTag("thread-swipe-content")
+        val initial = content.fetchSemanticsNode().boundsInRoot.left
+        swipe.performTouchInput {
+            down(Offset(width * 0.23f, height * 0.5f))
+            moveTo(Offset(width * 0.55f, height * 0.5f))
+        }
+        assertTrue(content.fetchSemanticsNode().boundsInRoot.left > initial)
+        swipe.performTouchInput { cancel() }
+        assertTrue(abs(content.fetchSemanticsNode().boundsInRoot.left - initial) < 1f)
+        swipe.performTouchInput { swipeRight(startX = width * 0.23f, endX = width * 0.30f) }
+        compose.runOnIdle { assertTrue(exits == 0) }
+        swipe.performTouchInput { swipeRight(startX = width * 0.23f, endX = width * 0.75f) }
+        compose.runOnIdle { assertTrue(exits == 1) }
     }
 
     @Test fun reviewThreadFiltersAndOpenNestedReplies() {

@@ -3,6 +3,10 @@ package com.huanchengfly.tieba.post.api.retrofit.interceptors
 import com.huanchengfly.tieba.post.api.Header
 import com.huanchengfly.tieba.post.api.Method
 import com.huanchengfly.tieba.post.api.addAllEncoded
+import com.huanchengfly.tieba.post.api.addAllParts
+import com.huanchengfly.tieba.post.api.contains
+import com.huanchengfly.tieba.post.api.newBuilder
+import com.huanchengfly.tieba.post.api.retrofit.body.MyMultipartBody
 import com.huanchengfly.tieba.post.api.forEachNonNull
 import okhttp3.FormBody
 import okhttp3.Interceptor
@@ -86,6 +90,12 @@ class StParamInterceptor(private val method: Boolean = false) : Interceptor {
                     additionParams.forEachNonNull { name, value ->
                         add(name, value)
                     }
+                }.build()
+            }
+
+            body is MyMultipartBody && body.contains("BDUSS") -> {
+                body = body.newBuilder().addAllParts(body).apply {
+                    additionParams.forEachNonNull { name, value -> addFormDataPart(name, value) }
                 }.build()
             }
 

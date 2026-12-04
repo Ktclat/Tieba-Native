@@ -2,6 +2,7 @@ package com.huanchengfly.tieba.post.api.retrofit.interfaces
 
 import com.huanchengfly.tieba.post.api.models.protos.addPost.AddPostResponse
 import com.huanchengfly.tieba.post.api.models.protos.addThread.AddThreadResponse
+import com.huanchengfly.tieba.post.api.models.protos.agreeInbox.AgreeInboxResponse
 import com.huanchengfly.tieba.post.api.models.protos.forumRecommend.ForumRecommendResponse
 import com.huanchengfly.tieba.post.api.models.protos.forumRuleDetail.ForumRuleDetailResponse
 import com.huanchengfly.tieba.post.api.models.protos.frsPage.FrsPageResponse
@@ -28,6 +29,9 @@ import retrofit2.http.Header
 import retrofit2.http.POST
 
 interface OfficialProtobufTiebaApi {
+    @POST("/c/u/feed/agreeme?cmd=309593&format=protobuf")
+    fun agreeInboxFlow(@Body body: MyMultipartBody): Flow<AgreeInboxResponse>
+
     @POST("/c/f/excellent/personalized?cmd=309264")
     fun personalizedFlow(
         @Body body: MyMultipartBody,

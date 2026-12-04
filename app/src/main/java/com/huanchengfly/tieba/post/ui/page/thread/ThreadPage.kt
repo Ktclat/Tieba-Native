@@ -121,6 +121,13 @@ import com.huanchengfly.tieba.post.models.database.History
 import com.huanchengfly.tieba.post.toJson
 import com.huanchengfly.tieba.post.toastShort
 import com.huanchengfly.tieba.post.ui.common.PbContentRender
+import com.huanchengfly.tieba.post.ui.common.PicContentRender
+import com.huanchengfly.tieba.post.ui.common.TextContentRender
+import com.huanchengfly.tieba.post.ui.page.offline.OfflineBody
+import com.huanchengfly.tieba.post.ui.page.offline.OfflineFloor
+import com.huanchengfly.tieba.post.ui.page.offline.OfflineReply
+import com.huanchengfly.tieba.post.ui.page.offline.OfflineThread
+import com.huanchengfly.tieba.post.ui.page.offline.OfflineThreads
 import com.huanchengfly.tieba.post.ui.common.PbContentText
 import com.huanchengfly.tieba.post.ui.common.ProvideCommentLinkColor
 import com.huanchengfly.tieba.post.ui.page.thread.tabs.LocalThreadTabs
@@ -587,6 +594,45 @@ fun ThreadPage(
     }
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
+    var savingOffline by remember(threadId) { mutableStateOf(false) }
+    var findOpen by rememberSaveable(threadId) { mutableStateOf(false) }
+    if (findOpen) {
+        val entries = remember(firstPost, firstPostContentRenders, threadTitle, visibleFloors, visibleLatest, rules, curForumId) {
+            buildList {
+                add(ThreadFindEntry(firstPost?.get { id } ?: 0L, 1,
+                    threadTitle + "\n" + firstPostContentRenders.visibleReplyBody()))
+                for ((latest, floors) in listOf(false to visibleFloors, true to visibleLatest)) {
+                    for (item in floors) {
+                        if (item.blocked) continue
+                        val post = item.post.get()
+                        add(ThreadFindEntry(post.id, post.floor, item.contentRenders.visibleReplyBody(), latest = latest))
+                        if (curForumId != null) for (reply in item.subPosts) {
+                            val body = reply.subPostContent.visibleReplyBody()
+                            if (!reply.blocked && !rules.blocksNestedReply(reply.author?.get()) { body }) {
+                                add(ThreadFindEntry(post.id, post.floor, body, reply.id, latest))
+                            }
+                        }
+                    }
+                }
+            }.distinctBy { it.postId to it.nestedId }
+        }
+        ThreadFindDialog(entries, onDismiss = { findOpen = false }) { result ->
+            findOpen = false
+            if (result.nestedId != null && curForumId != null) {
+                navigator.navigate(SubPostsPageDestination(
+                    threadId = threadId, forumId = curForumId, postId = result.postId,
+                    subPostId = result.nestedId, loadFromSubPost = true,
+                ))
+            } else {
+                val index = if (result.floor == 1 && result.postId == (firstFloor?.postId ?: 0L)) 0
+                else threadTabAnchorIndex(
+                    result.postId, firstFloor?.postId, visibleFloors.map { it.post.get { id } },
+                    visibleLatest.map { it.post.get { id } }, curSortType == ThreadSortType.SORT_TYPE_DESC, result.latest,
+                )
+                if (index != null) coroutineScope.launch { lazyListState.restoreThreadTabAnchor(index, 0) }
+            }
+        }
+    }
     fun closeBottomSheet() {
         coroutineScope.launch { bottomSheetState.hide() }.invokeOnCompletion {
             if (!bottomSheetState.isVisible) menuOpen = false
@@ -965,397 +1011,452 @@ fun ThreadPage(
     val topicAuthorId = threadAuthorId(firstPost?.get(), topic, author?.get())
     val actionScroll = rememberThreadActionScroll(threadId)
     ProvideNavigator(navigator = navigator) {
-        MyScaffold(
-            snackbarHostState = snackbarHostState,
-            topBar = {
-                ThreadTopBar(
-                    forum = forum,
-                    onBack = ::leaveThread,
-                    actions = {
-                        ThreadTabsButton(navigator, threadId, currentTab = {
-                            if (recordTabPosition) currentTab.withReadingPosition(lazyListState, firstFloor) else currentTab
-                        })
-                    },
-                    onMore = if (isEmpty) null else ({ menuOpen = true }),
-                    onForumClick = {
-                        val forumName = forum?.get { name }
-                        if (forumName != null) navigator.navigate(
-                            ForumPageDestination(
-                                forumName
-                            )
-                        )
-                    }
-                )
-            },
-            floatingActionButton = {
-                if (!isEmpty) ThreadFloatingActions(
-                    scroll = actionScroll,
-                    signedIn = currentAccount != null,
-                    onClickReply = if (showReplyAction) ({
-                        openReply(
-                            ReplyArgs(
-                                forumId = curForumId ?: 0,
-                                forumName = curForumName.orEmpty(),
-                                threadId = threadId,
-                            )
-                        )
-                    }) else null,
-                    onReturnToTopic = {
-                        coroutineScope.launch { lazyListState.scrollToDiscussionItem(0) }
-                    },
-                )
-            },
-        ) { paddingValues ->
-            if (menuOpen) {
-                ModalBottomSheet(
-                    onDismissRequest = { menuOpen = false },
-                    sheetState = bottomSheetState,
-                    dragHandle = { ThreadMenuDragHandle() },
-                ) {
-                    ThreadMenu(
-                        hasAgreed = hasThreadAgreed,
-                        agreeNum = threadAgreeNum,
-                        isCollected = isCollected,
-                        isImmersiveMode = isImmersiveMode,
-                        isDesc = curSortType == ThreadSortType.SORT_TYPE_DESC,
-                        canDelete = { author?.get { id } == user.get { id } },
-                        onAgree = {
-                            val firstPostId = thread?.get { firstPostId }?.takeIf { it > 0L }
-                                ?: firstPost?.get { id }?.takeIf { it > 0L }
-                            if (firstPostId != null) {
-                                viewModel.send(ThreadUiIntent.AgreeThread(threadId, firstPostId, !hasThreadAgreed))
-                            }
+        ThreadAuthorSwipeArea(
+            authorId = topicAuthorId.takeIf { swipeToAuthor && !menuOpen },
+            onOpen = { navigator.navigate(UserProfilePageDestination(it)) },
+            onBack = if (!menuOpen && !findOpen && markBeforeBack == null) ::leaveThread else null,
+            confirmBack = isCollected,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            MyScaffold(
+                snackbarHostState = snackbarHostState,
+                topBar = {
+                    ThreadTopBar(
+                        forum = forum,
+                        onBack = ::leaveThread,
+                        actions = {
+                            ThreadTabsButton(navigator, threadId, currentTab = {
+                                if (recordTabPosition) currentTab.withReadingPosition(lazyListState, firstFloor) else currentTab
+                            })
                         },
-                        onCollectClick = {
-                            if (isCollected) {
-                                val fid = forum?.get { id } ?: forumId
-                                val tbs = anti?.get { tbs }
-                                if (fid != null) {
+                        onMore = if (isEmpty) null else ({ menuOpen = true }),
+                        onForumClick = {
+                            val forumName = forum?.get { name }
+                            if (forumName != null) navigator.navigate(
+                                ForumPageDestination(
+                                    forumName
+                                )
+                            )
+                        }
+                    )
+                },
+                floatingActionButton = {
+                    if (!isEmpty) ThreadFloatingActions(
+                        scroll = actionScroll,
+                        signedIn = currentAccount != null,
+                        onClickReply = if (showReplyAction) ({
+                            openReply(
+                                ReplyArgs(
+                                    forumId = curForumId ?: 0,
+                                    forumName = curForumName.orEmpty(),
+                                    threadId = threadId,
+                                )
+                            )
+                        }) else null,
+                        onReturnToTopic = {
+                            coroutineScope.launch { lazyListState.scrollToDiscussionItem(0) }
+                        },
+                    )
+                },
+            ) { paddingValues ->
+                if (menuOpen) {
+                    ModalBottomSheet(
+                        onDismissRequest = { menuOpen = false },
+                        sheetState = bottomSheetState,
+                        dragHandle = { ThreadMenuDragHandle() },
+                    ) {
+                        ThreadMenu(
+                            hasAgreed = hasThreadAgreed,
+                            agreeNum = threadAgreeNum,
+                            isCollected = isCollected,
+                            isImmersiveMode = isImmersiveMode,
+                            isDesc = curSortType == ThreadSortType.SORT_TYPE_DESC,
+                            canDelete = { author?.get { id } == user.get { id } },
+                            onFindClick = {
+                                closeBottomSheet()
+                                findOpen = true
+                            },
+                            onSaveOfflineClick = firstPost?.get()?.takeUnless { savingOffline }?.let { topic ->
+                                {
+                                    closeBottomSheet()
+                                    savingOffline = true
+                                    val snapshot = OfflineThread(
+                                        id = threadId,
+                                        title = threadTitle,
+                                        forum = curForumName.orEmpty(),
+                                        savedAt = System.currentTimeMillis(),
+                                        floors = buildList {
+                                            add(OfflineFloor(1, author?.get()?.commentDisplayName(context).orEmpty(),
+                                                firstPostContentRenders.toOfflineBody()))
+                                            (visibleFloors + visibleLatest).filterNot { it.blocked }
+                                                .distinctBy { it.post.get { id } }.forEach { item ->
+                                                    val post = item.post.get()
+                                                    if (post.id != topic.id) add(OfflineFloor(
+                                                        number = post.floor,
+                                                        author = post.author?.commentDisplayName(context).orEmpty(),
+                                                        body = item.contentRenders.toOfflineBody(),
+                                                        replies = item.subPosts.mapNotNull { reply ->
+                                                            val body = reply.subPostContent.visibleReplyBody()
+                                                            val user = reply.author?.get()
+                                                            if (reply.blocked || rules.blocksNestedReply(user) { body }) null
+                                                            else OfflineReply(user?.commentDisplayName(context).orEmpty(), reply.subPostContent.text)
+                                                        },
+                                                    ))
+                                                }
+                                        }.sortedBy { it.number },
+                                    )
+                                    coroutineScope.launch {
+                                        val message = try {
+                                            val missing = OfflineThreads.save(context, currentAccount?.uid, snapshot)
+                                            if (missing == 0) context.getString(R.string.offline_saved)
+                                            else context.getString(R.string.offline_saved_missing, missing)
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            context.getString(R.string.offline_save_failed)
+                                        } finally {
+                                            savingOffline = false
+                                        }
+                                        snackbarHostState.showSnackbar(message)
+                                    }
+                                }
+                            },
+                            onAgree = {
+                                val firstPostId = thread?.get { firstPostId }?.takeIf { it > 0L }
+                                    ?: firstPost?.get { id }?.takeIf { it > 0L }
+                                if (firstPostId != null) {
+                                    viewModel.send(ThreadUiIntent.AgreeThread(threadId, firstPostId, !hasThreadAgreed))
+                                }
+                            },
+                            onCollectClick = {
+                                if (isCollected) {
+                                    val fid = forum?.get { id } ?: forumId
+                                    val tbs = anti?.get { tbs }
+                                    if (fid != null) {
+                                        viewModel.send(
+                                            ThreadUiIntent.RemoveFavorite(
+                                                threadId,
+                                                fid,
+                                                tbs
+                                            )
+                                        )
+                                    }
+                                } else {
+                                    val readItem = lazyListState.lastVisibleFloor(firstFloor)
+                                    if (readItem != null) {
+                                        viewModel.send(
+                                            ThreadUiIntent.AddFavorite(
+                                                threadId,
+                                                readItem.postId,
+                                                readItem.floor
+                                            )
+                                        )
+                                    }
+                                }
+                                closeBottomSheet()
+                            },
+                            onImmersiveModeClick = {
+                                if (!isImmersiveMode && !isSeeLz) {
                                     viewModel.send(
-                                        ThreadUiIntent.RemoveFavorite(
+                                        ThreadUiIntent.LoadFirstPage(
                                             threadId,
-                                            fid,
-                                            tbs
+                                            forumId,
+                                            true,
+                                            curSortType
                                         )
                                     )
                                 }
-                            } else {
-                                val readItem = lazyListState.lastVisibleFloor(firstFloor)
-                                if (readItem != null) {
-                                    viewModel.send(
-                                        ThreadUiIntent.AddFavorite(
-                                            threadId,
-                                            readItem.postId,
-                                            readItem.floor
-                                        )
-                                    )
-                                }
-                            }
-                            closeBottomSheet()
-                        },
-                        onImmersiveModeClick = {
-                            if (!isImmersiveMode && !isSeeLz) {
+                                viewModel.send(ThreadUiIntent.ToggleImmersiveMode(!isImmersiveMode))
+                                closeBottomSheet()
+                            },
+                            onDescClick = {
                                 viewModel.send(
                                     ThreadUiIntent.LoadFirstPage(
                                         threadId,
                                         forumId,
-                                        true,
-                                        curSortType
+                                        isSeeLz,
+                                        if (curSortType != ThreadSortType.SORT_TYPE_DESC) ThreadSortType.SORT_TYPE_DESC else ThreadSortType.SORT_TYPE_DEFAULT
                                     )
                                 )
-                            }
-                            viewModel.send(ThreadUiIntent.ToggleImmersiveMode(!isImmersiveMode))
-                            closeBottomSheet()
-                        },
-                        onDescClick = {
-                            viewModel.send(
-                                ThreadUiIntent.LoadFirstPage(
-                                    threadId,
-                                    forumId,
-                                    isSeeLz,
-                                    if (curSortType != ThreadSortType.SORT_TYPE_DESC) ThreadSortType.SORT_TYPE_DESC else ThreadSortType.SORT_TYPE_DEFAULT
-                                )
-                            )
-                            closeBottomSheet()
-                        },
-                        onJumpPageClick = {
-                            closeBottomSheet()
-                            jumpToPageDialogState.show()
-                        },
-                        onShareClick = {
-                            TiebaUtil.shareText(
-                                context,
-                                "https://tieba.baidu.com/p/$threadId",
-                                threadTitle
-                            )
-                        },
-                        onCopyLinkClick = {
-                            TiebaUtil.copyText(
-                                context,
-                                "https://tieba.baidu.com/p/$threadId?see_lz=${isSeeLz.booleanToString()}"
-                            )
-                        },
-                        onReportClick = {
-                            val firstPostId =
-                                thread?.get { firstPostId }.takeIf { it != 0L }
-                                    ?: firstPost?.get { id }
-                                    ?: 0L
-                            coroutineScope.launch {
-                                TiebaUtil.reportPost(
+                                closeBottomSheet()
+                            },
+                            onJumpPageClick = {
+                                closeBottomSheet()
+                                jumpToPageDialogState.show()
+                            },
+                            onShareClick = {
+                                TiebaUtil.shareText(
                                     context,
-                                    navigator,
-                                    firstPostId.toString()
+                                    "https://tieba.baidu.com/p/$threadId",
+                                    threadTitle
                                 )
-                            }
-                        },
-                        onDeleteClick = {
-                            deletePost = null
-                            confirmDeleteDialogState.show()
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 16.dp)
-                    )
-                }
-            }
-            StateScreen(
-                modifier = Modifier.fillMaxSize().padding(paddingValues).navigationBarsPadding()
-                    .nestedScroll(actionScroll),
-                isEmpty = isEmpty,
-                isError = isError,
-                isLoading = isRefreshing,
-                errorScreen = {
-                    error?.let {
-                        val (e) = it
-                        ErrorScreen(error = e)
-                    }
-                },
-                onReload = {
-                    viewModel.send(
-                        ThreadUiIntent.Load(
-                            threadId,
-                            page = 0,
-                            postId = postId,
-                            forumId = forumId,
-                            seeLz = seeLz,
-                            sortType = sortType
-                        )
-                    )
-                }
-            ) {
-                ThreadAuthorSwipeArea(
-                    authorId = topicAuthorId.takeIf { swipeToAuthor },
-                    onOpen = { navigator.navigate(UserProfilePageDestination(it)) },
-                    modifier = Modifier.fillMaxSize()
-                        .pullToRefresh(
-                            isRefreshing = isRefreshing, state = pullRefreshState,
-                            enabled = enablePullRefresh, onRefresh = refreshPosts,
-                        )
-                ) {
-                    LoadMoreLayout(
-                        isLoading = isLoadingMore,
-                        onLoadMore = ::loadMorePosts,
-                        loadEnd = loadMoreEnd,
-                        indicator = { isLoading, loadMoreEnd, willLoad ->
-                            ThreadLoadMoreIndicator(
-                                isLoading,
-                                loadMoreEnd,
-                                willLoad,
-                                hasMore
-                            )
-                        },
-                        lazyListState = lazyListState,
-                        isEmpty = visibleFloors.isEmpty(),
-                        preloadCount = loadMorePreloadCount,
-                    ) {
-                        MyLazyColumn(
-                            state = lazyListState,
-                            modifier = Modifier.fillMaxWidth(),
-                            contentPadding = PaddingValues(bottom = threadActionsClearance(showReplyAction, showReturnToTopic = true)),
-                        ) {
-                            item(key = FirstPostKey, contentType = "thread-topic") {
-                                if (firstPost != null) {
-                                    Container {
-                                        TopicSurface {
-                                            PostCard(
-                                                postHolder = firstPost!!,
-                                                contentRenders = firstPostContentRenders,
-                                                discussionRole = DiscussionRole.Topic,
-                                                threadTitle = threadTitle,
-                                                threadAuthorId = author?.get { id } ?: 0L,
-                                                canDelete = { it.author_id == user.get { id } },
-                                                immersiveMode = isImmersiveMode,
-                                                isCollected = {
-                                                    it.id == thread?.get { collectMarkPid }
-                                                        ?.toLongOrNull()
-                                                },
-                                                showSubPosts = false,
-                                                onUserClick = {
-                                                    navigator.navigate(
-                                                        UserProfilePageDestination(
-                                                            it.id
-                                                        )
-                                                    )
-                                                },
-                                                onReplyClick = {
-                                                    openReply(
-                                                        ReplyArgs(
-                                                            forumId = curForumId ?: 0,
-                                                            forumName = forum?.get { name }
-                                                                .orEmpty(),
-                                                            threadId = threadId,
-                                                        )
-                                                    )
-                                                },
-                                                onMenuCopyClick = {
-                                                    navigator.navigate(
-                                                        CopyTextDialogPageDestination(it)
-                                                    )
-                                                },
-                                                onMenuFavoriteClick = {
-                                                    viewModel.send(
-                                                        ThreadUiIntent.AddFavorite(
-                                                            threadId,
-                                                            it.id,
-                                                            it.floor
-                                                        )
-                                                    )
-                                                },
-                                            ) {
-                                                deletePost = null
-                                                confirmDeleteDialogState.show()
-                                            }
-
-                                            thread?.getNullableImmutable { origin_thread_info }
-                                                .takeIf { thread?.get { is_share_thread } == 1 }
-                                                ?.takeUnless { rules.blocksOrigin(it.get()) }
-                                                ?.let {
-                                                    QuotedThread(
-                                                        thread = it,
-                                                        onOpen = { id, fid ->
-                                                            navigator.navigate(ThreadPageDestination(id, forumId = fid))
-                                                        },
-                                                        modifier = Modifier
-                                                            .padding(horizontal = 16.dp)
-                                                            .padding(bottom = 16.dp),
-                                                    )
-                                                }
-
-                                        }
-                                    }
-                                } else if (threadTitle.isNotBlank()) {
-                                    Container {
-                                        TopicSurface {
-                                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                TopicHeadline(threadTitle)
-                                                if (!isImmersiveMode && author != null) {
-                                                    CommentHeader(
-                                                        author = author?.get(), threadAuthorId = author?.get { id },
-                                                        time = thread?.get { createTime.toLong() }, onUserClick = {
-                                                            navigator.navigate(UserProfilePageDestination(it.id))
-                                                        },
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            stickyHeader(key = "ThreadHeader") {
-                                Container {
-                                    ThreadRepliesHeader(
-                                        replyCount = ((thread?.get { replyNum } ?: 1) - 1).coerceAtLeast(0),
-                                        seeLz = isSeeLz,
-                                        onFilterChange = { onlyAuthor ->
-                                            viewModel.send(
-                                                ThreadUiIntent.LoadFirstPage(
-                                                    threadId = threadId, forumId = forumId,
-                                                    seeLz = onlyAuthor, sortType = curSortType,
-                                                )
-                                            )
-                                        },
+                            },
+                            onCopyLinkClick = {
+                                TiebaUtil.copyText(
+                                    context,
+                                    "https://tieba.baidu.com/p/$threadId?see_lz=${isSeeLz.booleanToString()}"
+                                )
+                            },
+                            onReportClick = {
+                                val firstPostId =
+                                    thread?.get { firstPostId }.takeIf { it != 0L }
+                                        ?: firstPost?.get { id }
+                                        ?: 0L
+                                coroutineScope.launch {
+                                    TiebaUtil.reportPost(
+                                        context,
+                                        navigator,
+                                        firstPostId.toString()
                                     )
                                 }
-                            }
-                            if (curSortType == ThreadSortType.SORT_TYPE_DESC) {
-                                latestPosts(true)
-                            }
-                            item(key = "LoadPreviousBtn") {
-                                if (hasPrevious && data.isNotEmpty()) {
-                                    Container {
-                                        TextButton(
-                                            onClick = {
-                                                viewModel.send(
-                                                    ThreadUiIntent.LoadPrevious(
-                                                        threadId,
-                                                        max(currentPageMax - 1, 1),
-                                                        forumId,
-                                                        postId = data
-                                                            .first()
-                                                            .post
-                                                            .get { id },
-                                                        seeLz = isSeeLz,
-                                                        sortType = curSortType,
-                                                        postIds = data.map { it.post.get { id } }
-                                                    )
-                                                )
-                                            },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shapes = ButtonDefaults.shapes(),
-                                        ) {
-                                            Icon(
-                                                imageVector = ImageVector.vectorResource(R.drawable.ms_align_vertical_top),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(16.dp))
-                                            Text(
-                                                text = stringResource(id = R.string.btn_load_previous)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            if (!isRefreshing && visibleFloors.isEmpty() && visibleLatest.isEmpty() &&
-                                (data.isNotEmpty() || latestPosts.isNotEmpty())
+                            },
+                            onDeleteClick = {
+                                deletePost = null
+                                confirmDeleteDialogState.show()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 16.dp)
+                        )
+                    }
+                }
+                StateScreen(
+                    modifier = Modifier.fillMaxSize().padding(paddingValues).navigationBarsPadding()
+                        .nestedScroll(actionScroll),
+                    isEmpty = isEmpty,
+                    isError = isError,
+                    isLoading = isRefreshing,
+                    errorScreen = {
+                        error?.let {
+                            val (e) = it
+                            ErrorScreen(error = e)
+                        }
+                    },
+                    onReload = {
+                        viewModel.send(
+                            ThreadUiIntent.Load(
+                                threadId,
+                                page = 0,
+                                postId = postId,
+                                forumId = forumId,
+                                seeLz = seeLz,
+                                sortType = sortType
+                            )
+                        )
+                    }
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize()
+                            .pullToRefresh(
+                                isRefreshing = isRefreshing, state = pullRefreshState,
+                                enabled = enablePullRefresh, onRefresh = refreshPosts,
+                            )
+                    ) {
+                        LoadMoreLayout(
+                            isLoading = isLoadingMore,
+                            onLoadMore = ::loadMorePosts,
+                            loadEnd = loadMoreEnd,
+                            indicator = { isLoading, loadMoreEnd, willLoad ->
+                                ThreadLoadMoreIndicator(
+                                    isLoading,
+                                    loadMoreEnd,
+                                    willLoad,
+                                    hasMore
+                                )
+                            },
+                            lazyListState = lazyListState,
+                            isEmpty = visibleFloors.isEmpty(),
+                            preloadCount = loadMorePreloadCount,
+                        ) {
+                            MyLazyColumn(
+                                state = lazyListState,
+                                modifier = Modifier.fillMaxWidth(),
+                                contentPadding = PaddingValues(bottom = threadActionsClearance(showReplyAction, showReturnToTopic = true)),
                             ) {
-                                item(key = "FilteredReplies") {
-                                    FilteredPageNotice(if (hasMore && !isLoadingMore) ::loadMorePosts else null)
-                                }
-                            } else if (!isRefreshing && data.isEmpty() && latestPosts.isEmpty()) {
-                                item(key = "EmptyTip") {
-                                    Container {
-                                        TipScreen(
-                                            title = { Text(stringResource(R.string.title_empty)) },
-                                            image = {
-                                                StateIllustration(ImageVector.vectorResource(R.drawable.ms_chat))
-                                            },
-                                            actions = {
-                                                if (canReload) {
-                                                    Button(onClick = { reload() }, shapes = ButtonDefaults.shapes()) {
-                                                        Text(text = stringResource(id = R.string.btn_refresh))
+                                item(key = FirstPostKey, contentType = "thread-topic") {
+                                    if (firstPost != null) {
+                                        Container {
+                                            TopicSurface {
+                                                PostCard(
+                                                    postHolder = firstPost!!,
+                                                    contentRenders = firstPostContentRenders,
+                                                    discussionRole = DiscussionRole.Topic,
+                                                    threadTitle = threadTitle,
+                                                    threadAuthorId = author?.get { id } ?: 0L,
+                                                    canDelete = { it.author_id == user.get { id } },
+                                                    immersiveMode = isImmersiveMode,
+                                                    isCollected = {
+                                                        it.id == thread?.get { collectMarkPid }
+                                                            ?.toLongOrNull()
+                                                    },
+                                                    showSubPosts = false,
+                                                    onUserClick = {
+                                                        navigator.navigate(
+                                                            UserProfilePageDestination(
+                                                                it.id
+                                                            )
+                                                        )
+                                                    },
+                                                    onReplyClick = {
+                                                        openReply(
+                                                            ReplyArgs(
+                                                                forumId = curForumId ?: 0,
+                                                                forumName = forum?.get { name }
+                                                                    .orEmpty(),
+                                                                threadId = threadId,
+                                                            )
+                                                        )
+                                                    },
+                                                    onMenuCopyClick = {
+                                                        navigator.navigate(
+                                                            CopyTextDialogPageDestination(it)
+                                                        )
+                                                    },
+                                                    onMenuFavoriteClick = {
+                                                        viewModel.send(
+                                                            ThreadUiIntent.AddFavorite(
+                                                                threadId,
+                                                                it.id,
+                                                                it.floor
+                                                            )
+                                                        )
+                                                    },
+                                                ) {
+                                                    deletePost = null
+                                                    confirmDeleteDialogState.show()
+                                                }
+
+                                                thread?.getNullableImmutable { origin_thread_info }
+                                                    .takeIf { thread?.get { is_share_thread } == 1 }
+                                                    ?.takeUnless { rules.blocksOrigin(it.get()) }
+                                                    ?.let {
+                                                        QuotedThread(
+                                                            thread = it,
+                                                            onOpen = { id, fid ->
+                                                                navigator.navigate(ThreadPageDestination(id, forumId = fid))
+                                                            },
+                                                            modifier = Modifier
+                                                                .padding(horizontal = 16.dp)
+                                                                .padding(bottom = 16.dp),
+                                                        )
+                                                    }
+
+                                            }
+                                        }
+                                    } else if (threadTitle.isNotBlank()) {
+                                        Container {
+                                            TopicSurface {
+                                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    TopicHeadline(threadTitle)
+                                                    if (!isImmersiveMode && author != null) {
+                                                        CommentHeader(
+                                                            author = author?.get(), threadAuthorId = author?.get { id },
+                                                            time = thread?.get { createTime.toLong() }, onUserClick = {
+                                                                navigator.navigate(UserProfilePageDestination(it.id))
+                                                            },
+                                                        )
                                                     }
                                                 }
+                                            }
+                                        }
+                                    }
+                                }
+                                stickyHeader(key = "ThreadHeader") {
+                                    Container {
+                                        ThreadRepliesHeader(
+                                            replyCount = ((thread?.get { replyNum } ?: 1) - 1).coerceAtLeast(0),
+                                            seeLz = isSeeLz,
+                                            onFilterChange = { onlyAuthor ->
+                                                viewModel.send(
+                                                    ThreadUiIntent.LoadFirstPage(
+                                                        threadId = threadId, forumId = forumId,
+                                                        seeLz = onlyAuthor, sortType = curSortType,
+                                                    )
+                                                )
                                             },
-                                            modifier = Modifier.fillMaxSize(),
-                                            scrollable = false
                                         )
                                     }
                                 }
-                            } else {
-                                replyFloors(visibleFloors)
-                            }
-                            if (curSortType != ThreadSortType.SORT_TYPE_DESC) {
-                                latestPosts(false)
+                                if (curSortType == ThreadSortType.SORT_TYPE_DESC) {
+                                    latestPosts(true)
+                                }
+                                item(key = "LoadPreviousBtn") {
+                                    if (hasPrevious && data.isNotEmpty()) {
+                                        Container {
+                                            TextButton(
+                                                onClick = {
+                                                    viewModel.send(
+                                                        ThreadUiIntent.LoadPrevious(
+                                                            threadId,
+                                                            max(currentPageMax - 1, 1),
+                                                            forumId,
+                                                            postId = data
+                                                                .first()
+                                                                .post
+                                                                .get { id },
+                                                            seeLz = isSeeLz,
+                                                            sortType = curSortType,
+                                                            postIds = data.map { it.post.get { id } }
+                                                        )
+                                                    )
+                                                },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shapes = ButtonDefaults.shapes(),
+                                            ) {
+                                                Icon(
+                                                    imageVector = ImageVector.vectorResource(R.drawable.ms_align_vertical_top),
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(16.dp))
+                                                Text(
+                                                    text = stringResource(id = R.string.btn_load_previous)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                if (!isRefreshing && visibleFloors.isEmpty() && visibleLatest.isEmpty() &&
+                                    (data.isNotEmpty() || latestPosts.isNotEmpty())
+                                ) {
+                                    item(key = "FilteredReplies") {
+                                        FilteredPageNotice(if (hasMore && !isLoadingMore) ::loadMorePosts else null)
+                                    }
+                                } else if (!isRefreshing && data.isEmpty() && latestPosts.isEmpty()) {
+                                    item(key = "EmptyTip") {
+                                        Container {
+                                            TipScreen(
+                                                title = { Text(stringResource(R.string.title_empty)) },
+                                                image = {
+                                                    StateIllustration(ImageVector.vectorResource(R.drawable.ms_chat))
+                                                },
+                                                actions = {
+                                                    if (canReload) {
+                                                        Button(onClick = { reload() }, shapes = ButtonDefaults.shapes()) {
+                                                            Text(text = stringResource(id = R.string.btn_refresh))
+                                                        }
+                                                    }
+                                                },
+                                                modifier = Modifier.fillMaxSize(),
+                                                scrollable = false
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    replyFloors(visibleFloors)
+                                }
+                                if (curSortType != ThreadSortType.SORT_TYPE_DESC) {
+                                    latestPosts(false)
+                                }
                             }
                         }
-                    }
 
-                    PullToRefreshDefaults.LoadingIndicator(
-                        isRefreshing = isRefreshing,
-                        state = pullRefreshState,
-                        modifier = Modifier.align(Alignment.TopCenter),
-                    )
+                        PullToRefreshDefaults.LoadingIndicator(
+                            isRefreshing = isRefreshing,
+                            state = pullRefreshState,
+                            modifier = Modifier.align(Alignment.TopCenter),
+                        )
+                    }
                 }
             }
         }
@@ -1916,6 +2017,8 @@ internal fun ThreadMenu(
     onReportClick: () -> Unit,
     onDeleteClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onFindClick: (() -> Unit)? = null,
+    onSaveOfflineClick: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier,
@@ -2014,6 +2117,20 @@ internal fun ThreadMenu(
             }
         }
         Column {
+            if (onFindClick != null) ListMenuItem(
+                icon = ImageVector.vectorResource(R.drawable.ms_search),
+                text = stringResource(R.string.thread_find),
+                iconColor = MaterialTheme.colorScheme.onSurface,
+                onClick = onFindClick,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (onSaveOfflineClick != null) ListMenuItem(
+                icon = ImageVector.vectorResource(R.drawable.ms_bookmark),
+                text = stringResource(R.string.offline_save),
+                iconColor = MaterialTheme.colorScheme.onSurface,
+                onClick = onSaveOfflineClick,
+                modifier = Modifier.fillMaxWidth(),
+            )
             ListMenuItem(
                 icon = ImageVector.vectorResource(R.drawable.ms_rocket_launch),
                 text = stringResource(id = R.string.title_jump_page),
@@ -2052,5 +2169,13 @@ internal fun ThreadMenu(
                 )
             }
         }
+    }
+}
+
+private fun List<PbContentRender>.toOfflineBody(): List<OfflineBody> = mapNotNull { render ->
+    when (render) {
+        is TextContentRender -> OfflineBody(text = render.text.text)
+        is PicContentRender -> OfflineBody(image = render.picUrl.ifBlank { render.originUrl })
+        else -> null
     }
 }

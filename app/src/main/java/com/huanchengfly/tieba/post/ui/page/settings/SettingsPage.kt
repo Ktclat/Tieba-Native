@@ -25,6 +25,7 @@ import com.huanchengfly.tieba.post.ui.common.prefs.PrefsScreen
 import com.huanchengfly.tieba.post.ui.common.prefs.widgets.TextPref
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
+import com.huanchengfly.tieba.post.ui.page.destinations.LocalBackupPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.AccountManagePageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.BlockSettingsPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.CustomSettingsPageDestination
@@ -187,6 +188,13 @@ fun SettingsPage(navigator: DestinationsNavigator) {
                 }
 
                 prefsGroup(header = { GroupHeader(stringResource(R.string.settings_section_tools)) }) {
+                    prefsItem {
+                        TextPref(
+                            title = stringResource(R.string.backup_title),
+                            darkenOnDisable = false,
+                            onClick = { navigator.navigate(LocalBackupPageDestination) },
+                        )
+                    }
                     prefsItem {
                         TextPref(
                             title = stringResource(R.string.title_oksign),

@@ -179,6 +179,10 @@ internal fun ReplyPageContent(
         if (newThread) ReplyDrafts.threadTarget(accountId, forumId)
         else ReplyDrafts.target(accountId, threadId, postId, subPostId)
     }
+    val draftEditor = ReplyDrafts.Editor(
+        forumId, forumName, if (newThread) 0 else threadId, postId, subPostId,
+        replyUserId, replyUserName, replyUserPortrait,
+    )
     val titleDraft = remember(accountId, forumId) { ReplyDrafts.threadTarget(accountId, forumId, title = true) }
     var title by remember(titleDraft) { mutableStateOf("") }
     var titleEdited by remember(titleDraft) { mutableStateOf(false) }
@@ -419,7 +423,7 @@ internal fun ReplyPageContent(
                 onValueChange = {
                     titleEdited = true
                     title = it.replace("\n", "")
-                    ReplyDrafts.save(titleDraft, title)
+                    ReplyDrafts.save(titleDraft, title, draftEditor)
                 },
                 label = { Text(stringResource(R.string.post_title_hint)) },
                 enabled = !isReplying,
@@ -480,7 +484,7 @@ internal fun ReplyPageContent(
                                     ) {
                                         edited = true
                                         curText = text
-                                        ReplyDrafts.save(draft, text)
+                                        ReplyDrafts.save(draft, text, draftEditor)
                                     }
                                 }
                             )

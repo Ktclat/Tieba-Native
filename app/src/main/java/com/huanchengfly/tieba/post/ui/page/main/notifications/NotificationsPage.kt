@@ -59,7 +59,8 @@ private fun NotificationInbox(initialTab: Int, standalone: Boolean) {
     val navigator = LocalNavigator.current
     val accountId = LocalAccount.current?.uid
     val types = NotificationsType.entries
-    val tabsCount = types.size + if (standalone) 0 else 1
+    val likesIndex = types.size + if (standalone) 0 else 1
+    val tabsCount = likesIndex + 1
     val pager = rememberPagerState(initialPage = initialTab.coerceIn(0, tabsCount - 1)) { tabsCount }
     fun noticeAt(index: Int): NotificationsType? = types.getOrNull(index - if (standalone) 0 else 1)
     val tabs: @Composable ColumnScope.() -> Unit = {
@@ -69,7 +70,7 @@ private fun NotificationInbox(initialTab: Int, standalone: Boolean) {
                     selected = pager.currentPage == index,
                     onClick = { pager.requestScrollToPage(index) },
                     text = {
-                        Text(stringResource(when (noticeAt(index)) {
+                        Text(stringResource(if (index == likesIndex) R.string.received_likes else when (noticeAt(index)) {
                             NotificationsType.ReplyMe -> R.string.title_reply_me
                             NotificationsType.AtMe -> R.string.title_at_me
                             null -> R.string.title_chat_channels
@@ -122,12 +123,15 @@ private fun NotificationInbox(initialTab: Int, standalone: Boolean) {
                 state = pager,
                 contentPadding = padding,
                 verticalAlignment = Alignment.Top,
-                key = { noticeAt(it)?.name ?: "channels" },
+                key = { if (it == likesIndex) "likes" else noticeAt(it)?.name ?: "channels" },
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
                 val notice = noticeAt(page)
-                if (notice == null) ForumChannelsPage(accountId)
-                else NotificationsListPage(notice, accountId)
+                when {
+                    page == likesIndex -> ReceivedLikesPage(accountId)
+                    notice == null -> ForumChannelsPage(accountId)
+                    else -> NotificationsListPage(notice, accountId)
+                }
             }
         }
     }

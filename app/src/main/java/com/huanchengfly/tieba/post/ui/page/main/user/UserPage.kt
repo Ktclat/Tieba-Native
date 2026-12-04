@@ -43,6 +43,8 @@ import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.AboutPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.AppThemePageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.HistoryPageDestination
+import com.huanchengfly.tieba.post.ui.page.destinations.DraftsPageDestination
+import com.huanchengfly.tieba.post.ui.page.destinations.OfflineThreadsPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.LoginPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.SettingsPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadStorePageDestination
@@ -226,7 +228,17 @@ fun UserPage(
                             navigator.navigate(ThreadStorePageDestination)
                         }
                     )
+                    ListMenuItem(
+                        icon = ImageVector.vectorResource(R.drawable.ms_edit),
+                        text = stringResource(R.string.draft_box),
+                        onClick = { navigator.navigate(DraftsPageDestination) },
+                    )
                 }
+                ListMenuItem(
+                    icon = ImageVector.vectorResource(R.drawable.ms_download),
+                    text = stringResource(R.string.offline_threads),
+                    onClick = { navigator.navigate(OfflineThreadsPageDestination) },
+                )
                 ListMenuItem(
                     icon = ImageVector.vectorResource(id = R.drawable.ms_watch_later),
                     text = stringResource(id = R.string.title_history),
