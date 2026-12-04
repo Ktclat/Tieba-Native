@@ -302,6 +302,41 @@ def review_colors(output):
     return colors
 
 
+def review_launcher_icon(output):
+    adb("shell", "cmd", "uimode", "night", "no")
+    tap("我")
+    tap("设置")
+    tap("个性化")
+    tap_option("应用图标")
+    tap("旧图标")
+    find_label("字体大小")
+    find_label("旧图标")
+    adb("shell", "input", "keyevent", "KEYCODE_HOME")
+    time.sleep(1)
+    adb("shell", "input", "swipe", str(PHONE_WIDTH // 2), str(PHONE_HEIGHT * 4 // 5),
+        str(PHONE_WIDTH // 2), str(PHONE_HEIGHT // 4), "400")
+
+    def icon_in_launcher(tree):
+        for node in tree.iter("node"):
+            if node.get("package") != PACKAGE and (
+                node.get("text") == "Tieba Native" or node.get("content-desc") == "Tieba Native"
+            ):
+                return center(node)
+        return None
+
+    try:
+        position = wait_for_match("Tieba Native in the launcher", icon_in_launcher, timeout=12)
+    except RuntimeError:
+        adb("shell", "input", "swipe", str(PHONE_WIDTH // 2), str(PHONE_HEIGHT * 4 // 5),
+            str(PHONE_WIDTH // 2), str(PHONE_HEIGHT // 3), "360")
+        position = wait_for_match("Tieba Native in the launcher", icon_in_launcher)
+
+    (output / "launcher-project-app-drawer.png").write_bytes(adb("exec-out", "screencap", "-p"))
+    print("Captured launcher-project-app-drawer", flush=True)
+    adb("shell", "input", "tap", *(str(value) for value in position))
+    find_label("字体大小", alternate_labels=("热榜", "随便看看"))
+
+
 def run(apk, output, baseline):
     output.mkdir(parents=True, exist_ok=True)
     disconnect_emulator()
@@ -362,6 +397,7 @@ def run(apk, output, baseline):
     if colors["custom_after_night_mode"] != "#78D9AF":
         raise RuntimeError(f"Night mode lost the saved custom color: {colors}")
     (output / "theme-colors.json").write_text(json.dumps(colors, indent=2) + "\n")
+    review_launcher_icon(output)
 
 
 if __name__ == "__main__":

@@ -2,9 +2,13 @@ package com.huanchengfly.tieba.post.ui
 
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.net.Uri
+import android.os.Process
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.text.TextLayoutResult
@@ -268,14 +272,35 @@ class PixelSearchNavigationTest {
                 context.packageManager.queryIntentActivities(launcher, 0).map { it.activityInfo.name } == listOf(alias)
             }
         }
+        val legacyIcon = ComponentName(context, LauncherIcons.OLD_ICON)
+        context.packageManager.setComponentEnabledSetting(
+            legacyIcon, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP,
+        )
         openRow(iconsTitle)
         click(classicChoice)
-        waitForLauncher(LauncherIcons.OLD_ICON)
+        waitForLauncher(LauncherIcons.PROJECT_LAUNCHER_ALIAS)
         val activity = ComponentName(context, MainActivityV2::class.java)
         assertTrue(context.packageManager.getActivityInfo(activity, 0).enabled)
-        val classic = ComponentName(context, LauncherIcons.OLD_ICON)
-        val icon = context.packageManager.getActivityInfo(classic, PackageManager.MATCH_DISABLED_COMPONENTS).icon
-        assertTrue(icon == R.mipmap.ic_launcher_classic || icon == R.mipmap.ic_launcher_classic_round)
+        assertEquals(
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            context.packageManager.getComponentEnabledSetting(legacyIcon),
+        )
+
+        val launchers = context.getSystemService(LauncherApps::class.java)
+        val projectLauncher = launchers.getActivityList(context.packageName, Process.myUserHandle()).single()
+        assertEquals(LauncherIcons.PROJECT_LAUNCHER_ALIAS, projectLauncher.componentName.className)
+        val icon = projectLauncher.getIcon(context.resources.displayMetrics.densityDpi)
+        val bitmap = Bitmap.createBitmap(108, 108, Bitmap.Config.ARGB_8888)
+        try {
+            icon.setBounds(0, 0, bitmap.width, bitmap.height)
+            icon.draw(Canvas(bitmap))
+            val pixels = IntArray(bitmap.width * bitmap.height)
+            bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+            assertTrue("Project icon blue is missing", pixels.count { it == Color.rgb(49, 95, 201) } > 100)
+            assertTrue("Project icon face is missing", pixels.count { it == Color.rgb(240, 243, 252) } > 100)
+        } finally {
+            bitmap.recycle()
+        }
         openRow(iconsTitle)
         await(classicChoice and isSelected())
         compose.capturePhoneReview("launcher-classic-selected")

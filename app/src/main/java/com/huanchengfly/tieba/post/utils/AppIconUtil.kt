@@ -14,10 +14,13 @@ object LauncherIcons {
     const val NEW_ICON_THEMED = "com.huanchengfly.tieba.post.MainActivityIconThemed"
     const val NEW_ICON_INVERT = "com.huanchengfly.tieba.post.MainActivityIconInvert"
     const val OLD_ICON = "com.huanchengfly.tieba.post.MainActivityIconOld"
+    const val PROJECT_LAUNCHER_ALIAS = "com.huanchengfly.tieba.post.MainActivityIconProject"
 
     const val DEFAULT_ICON = NEW_ICON
 
-    val ICONS = persistentListOf(DEFAULT_LAUNCHER_ALIAS, NEW_ICON_THEMED, NEW_ICON_INVERT, OLD_ICON)
+    val ICONS = persistentListOf(
+        DEFAULT_LAUNCHER_ALIAS, NEW_ICON_THEMED, NEW_ICON_INVERT, OLD_ICON, PROJECT_LAUNCHER_ALIAS,
+    )
 
     const val OLD_LAUNCHER_ICON = "com.huanchengfly.tieba.post.activities.MainActivity"
 }
@@ -33,7 +36,9 @@ object AppIconUtil {
 
     fun setIcon(icon: String = appPreferences.appIcon ?: LauncherIcons.NEW_ICON) {
         val newIcon = when (icon) {
-            LauncherIcons.OLD_ICON, LauncherIcons.NEW_ICON_INVERT -> icon
+            // Keep the stored choice while moving the launcher away from the upstream component name.
+            LauncherIcons.OLD_ICON -> LauncherIcons.PROJECT_LAUNCHER_ALIAS
+            LauncherIcons.NEW_ICON_INVERT -> icon
             else -> LauncherIcons.DEFAULT_LAUNCHER_ALIAS
         }
         val manager = context.packageManager
