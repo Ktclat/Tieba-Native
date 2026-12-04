@@ -34,7 +34,7 @@ def run(test_apk, output):
     print(report, flush=True)
     if "OK (15 tests)" not in report:
         raise RuntimeError("Android phone review instrumentation failed")
-    expected = {"discussion-topic.png", "discussion-menu.png", "discussion-actions-hidden.png", "discussion-preview.png", "discussion-expanded.png", "gestures.tsv",
+    expected = {"launcher-classic-selected.png", "discussion-topic.png", "discussion-menu.png", "discussion-actions-hidden.png", "discussion-preview.png", "discussion-expanded.png", "gestures.tsv",
                 "gallery-first.png", "gallery-second.png", "gallery-share.png", "gallery-controls.tsv",
                 "forum-normal.png", "forum-missing.png", "forum-good.png", "forum-sort.png", "forum-categories.png",
                 "search-empty.png", "search-chinese.png", "navigation-standard.png", "navigation-setting.png",

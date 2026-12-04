@@ -226,6 +226,8 @@ class PixelBackGestureTest {
     @Test fun cancelAndCommitFromOppositeEdgesOnTabsAndNestedPages() {
         ActivityScenario.launch(MainActivityV2::class.java).use { scenario ->
             awaitLabel("热榜")
+            // The offline feed shows an Android toast at startup. Wait for it to clear before comparing pixels.
+            SystemClock.sleep(3_500)
             tap("我")
             gesture("tab-left-cancel", left = true, cancel = true, source = "请先登录", destination = "热榜")
             gesture("tab-right-commit", left = false, cancel = false, source = "请先登录", destination = "热榜")

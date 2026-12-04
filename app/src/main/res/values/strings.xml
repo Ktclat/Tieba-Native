@@ -5,8 +5,8 @@
     <string name="sign_interrupted">签到已中断，请回到首页重试</string>
     <string name="thread_return_to_topic">回到主帖</string>
     <string name="thread_liked">已点赞</string>
-    <string name="thread_swipe_author_title">右滑打开楼主主页</string>
-    <string name="thread_swipe_author_summary">在帖子内容中从左向右滑动查看楼主，屏幕边缘用于系统返回</string>
+    <string name="thread_swipe_author_title">左滑打开楼主主页</string>
+    <string name="thread_swipe_author_summary">从帖子右侧向左滑动查看楼主，屏幕最外侧用于系统返回</string>
     <string name="app_name">Tieba Native</string>
     <string name="notification_guest_title">登录后查看消息</string>
     <string name="notification_guest_summary">回复和提到你的消息会显示在这里。</string>

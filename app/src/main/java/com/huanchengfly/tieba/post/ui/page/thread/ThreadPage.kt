@@ -4,8 +4,6 @@ package com.huanchengfly.tieba.post.ui.page.thread
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -71,7 +69,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -81,7 +78,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -97,7 +93,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEach
 import com.huanchengfly.tieba.post.R
@@ -1125,12 +1120,7 @@ fun ThreadPage(
             }
             StateScreen(
                 modifier = Modifier.fillMaxSize().padding(paddingValues).navigationBarsPadding()
-                    .nestedScroll(actionScroll)
-                    .then(
-                        if (swipeToAuthor && topicAuthorId != null) Modifier.swipeToThreadAuthor(topicAuthorId) {
-                            navigator.navigate(UserProfilePageDestination(it))
-                        } else Modifier,
-                    ),
+                    .nestedScroll(actionScroll),
                 isEmpty = isEmpty,
                 isError = isError,
                 isLoading = isRefreshing,
@@ -1153,7 +1143,9 @@ fun ThreadPage(
                     )
                 }
             ) {
-                Box(
+                ThreadAuthorSwipeArea(
+                    authorId = topicAuthorId.takeIf { swipeToAuthor },
+                    onOpen = { navigator.navigate(UserProfilePageDestination(it)) },
                     modifier = Modifier.fillMaxSize()
                         .pullToRefresh(
                             isRefreshing = isRefreshing, state = pullRefreshState,
@@ -1481,40 +1473,6 @@ internal fun threadAuthorId(firstPost: Post?, topic: ThreadInfo?, author: User?)
     if (identities.any { it.hidesCommentIdentity }) return null
     return sequenceOf(firstPost?.author?.id, firstPost?.author_id, topic?.author?.id, topic?.authorId, author?.id)
         .firstOrNull { it != null && it > 0L }
-}
-
-internal val ThreadAuthorSwipeKey = booleanPreferencesKey("threadAuthorSwipe")
-
-@Composable
-internal fun Modifier.swipeToThreadAuthor(authorId: Long, open: (Long) -> Unit): Modifier {
-    val onOpen by rememberUpdatedState(open)
-    return pointerInput(authorId) {
-        val edge = 24.dp.toPx()
-        val threshold = 56.dp.toPx()
-        val slop = viewConfiguration.touchSlop
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
-            if (down.position.x !in edge..(size.width - edge)) return@awaitEachGesture
-            var draggingRight = false
-            while (true) {
-                val event = awaitPointerEvent()
-                val change = event.changes.singleOrNull()?.takeIf { it.id == down.id } ?: break
-                if (change.isConsumed) break
-                val movement = change.position - down.position
-                val vertical = kotlin.math.abs(movement.y)
-                if (!draggingRight && (movement.x < -slop || vertical > slop && vertical >= movement.x)) break
-                if (!change.pressed) {
-                    if (draggingRight && movement.x >= threshold && movement.x > 1.25f * vertical) {
-                        change.consume()
-                        onOpen(authorId)
-                    }
-                    break
-                }
-                if (!draggingRight) draggingRight = movement.x > slop && movement.x > 1.25f * vertical
-                if (draggingRight) change.consume()
-            }
-        }
-    }
 }
 
 @Composable

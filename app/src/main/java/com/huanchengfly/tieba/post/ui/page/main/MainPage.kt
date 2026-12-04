@@ -137,7 +137,7 @@ fun MainPage(
                 NavigationItem(
                     id = "explore",
                     icon = R.drawable.ms_forum,
-                    selectedIcon = R.drawable.ms_forum,
+                    selectedIcon = R.drawable.ms_forum_filled,
                     title = { stringResource(id = R.string.title_enter_forums) },
                     content = {
                         HomePage(canOpenExplore = "home" in tabs) { selection.select("home") }

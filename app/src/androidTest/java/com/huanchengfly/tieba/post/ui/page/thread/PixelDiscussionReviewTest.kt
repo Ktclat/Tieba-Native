@@ -34,6 +34,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasAnyAncestor
@@ -144,6 +145,10 @@ class PixelDiscussionReviewTest {
         returnAction.performClick()
         compose.onNodeWithText(DiscussionSample.topicTitle).assertIsDisplayed()
         list.performTouchInput { swipeRight(startX = width * 0.2f, endX = width * 0.8f) }
+        list.performTouchInput { swipeLeft(startX = width * 0.45f, endX = width * 0.15f) }
+        list.performTouchInput { swipeLeft(startX = width * 0.8f, endX = width * 0.7f) }
+        compose.runOnIdle { assertTrue(authorVisits == 0) }
+        list.performTouchInput { swipeLeft(startX = width * 0.8f, endX = width * 0.2f) }
         compose.runOnIdle { assertTrue(authorVisits == 1) }
 
         val onlyAuthor = compose.onNode(hasText(target.getString(R.string.title_see_lz)) and hasClickAction())
@@ -231,35 +236,39 @@ class PixelDiscussionReviewTest {
             },
         ) { padding ->
             key(expanded) {
-                MyLazyColumn(
-                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(padding)
+                ThreadAuthorSwipeArea(
+                    authorId = if (expanded) null else requireNotNull(topic.author).id,
+                    onOpen = { authorVisits++ },
+                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(padding)
                         .navigationBarsPadding()
-                        .then(if (expanded) Modifier else Modifier.nestedScroll(hideActions)
-                            .swipeToThreadAuthor(requireNotNull(topic.author).id) { authorVisits++ })
-                        .testTag("discussion"),
-                    state = listState,
-                    contentPadding = PaddingValues(bottom = threadActionsClearance(true, !expanded)),
+                        .then(if (expanded) Modifier else Modifier.nestedScroll(hideActions)),
                 ) {
-                    if (expanded) {
-                        item {
-                            PostCard(floor.wrapImmutable(), floorContent, showSubPosts = false, discussionRole = DiscussionRole.ParentFloor)
-                        }
-                        stickyHeader { SubPostsHeading(DiscussionSample.children.size) }
-                        items(DiscussionSample.children, key = { it.id }) { child -> SubPostItem(SubPostItemData(child)) }
-                    } else {
-                        item {
-                            TopicSurface {
-                                PostCard(topic.wrapImmutable(), topicContent, showSubPosts = false, discussionRole = DiscussionRole.Topic,
-                                    threadAuthorId = topic.author!!.id, threadTitle = DiscussionSample.topicTitle)
+                    MyLazyColumn(
+                        Modifier.fillMaxSize().testTag("discussion"),
+                        state = listState,
+                        contentPadding = PaddingValues(bottom = threadActionsClearance(true, !expanded)),
+                    ) {
+                        if (expanded) {
+                            item {
+                                PostCard(floor.wrapImmutable(), floorContent, showSubPosts = false, discussionRole = DiscussionRole.ParentFloor)
                             }
-                        }
-                        stickyHeader { ThreadRepliesHeader(269, onlyAuthor) { onlyAuthor = it } }
-                        if (!onlyAuthor) item {
-                            PostCard(floor.wrapImmutable(), floorContent, floor.subPosts, threadAuthorId = topic.author!!.id,
-                                onOpenSubPosts = { expanded = true }, onSubPostAgree = {})
-                        }
-                        if (!onlyAuthor) item {
-                            Text("最后一条回复", Modifier.testTag("discussion-last-row"))
+                            stickyHeader { SubPostsHeading(DiscussionSample.children.size) }
+                            items(DiscussionSample.children, key = { it.id }) { child -> SubPostItem(SubPostItemData(child)) }
+                        } else {
+                            item {
+                                TopicSurface {
+                                    PostCard(topic.wrapImmutable(), topicContent, showSubPosts = false, discussionRole = DiscussionRole.Topic,
+                                        threadAuthorId = topic.author!!.id, threadTitle = DiscussionSample.topicTitle)
+                                }
+                            }
+                            stickyHeader { ThreadRepliesHeader(269, onlyAuthor) { onlyAuthor = it } }
+                            if (!onlyAuthor) item {
+                                PostCard(floor.wrapImmutable(), floorContent, floor.subPosts, threadAuthorId = topic.author!!.id,
+                                    onOpenSubPosts = { expanded = true }, onSubPostAgree = {})
+                            }
+                            if (!onlyAuthor) item {
+                                Text("最后一条回复", Modifier.testTag("discussion-last-row"))
+                            }
                         }
                     }
                 }

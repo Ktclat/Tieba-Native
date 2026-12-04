@@ -1,6 +1,8 @@
 package com.huanchengfly.tieba.post.ui
 
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.ui.semantics.SemanticsActions
@@ -32,6 +34,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.huanchengfly.tieba.post.MainActivityV2
@@ -39,6 +42,8 @@ import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.dataStore
 import com.huanchengfly.tieba.post.ui.page.main.MainNavigationPreferences
 import com.huanchengfly.tieba.post.ui.page.thread.tabs.ThreadTabsLayoutKey
+import com.huanchengfly.tieba.post.utils.AppIconUtil
+import com.huanchengfly.tieba.post.utils.LauncherIcons
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.io.File
@@ -208,6 +213,7 @@ class PixelSearchNavigationTest {
     @Test fun chooseSavedTabLayoutAndVisibleBottomDestinations() {
         val store = context.dataStore
         val original = runBlocking { store.data.first() }
+        val launcherPref = stringPreferencesKey(AppIconUtil.PREF_KEY_APP_ICON)
         try {
             checkTabAndNavigationSettings()
         } finally {
@@ -217,8 +223,11 @@ class PixelSearchNavigationTest {
                     val layout = original[ThreadTabsLayoutKey]
                     if (destinations == null) prefs.remove(MainNavigationPreferences.key) else prefs[MainNavigationPreferences.key] = destinations
                     if (layout == null) prefs.remove(ThreadTabsLayoutKey) else prefs[ThreadTabsLayoutKey] = layout
+                    val icon = original[launcherPref]
+                    if (icon == null) prefs.remove(launcherPref) else prefs[launcherPref] = icon
                 }
             }
+            AppIconUtil.setIcon(original[launcherPref] ?: LauncherIcons.DEFAULT_ICON)
         }
     }
 
@@ -248,8 +257,31 @@ class PixelSearchNavigationTest {
             await(hasText("请先登录"))
         }
 
-        await(hasText("热榜"))
+        await(hasText("推荐") and isSelected())
         openPersonalization()
+        val iconsTitle = context.getString(R.string.settings_app_icon)
+        val classicChoice = hasText("旧图标") and selectable and hasClickAction()
+        val newChoice = hasText("新图标") and selectable and hasClickAction()
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(context.packageName)
+        fun waitForLauncher(alias: String) {
+            compose.waitUntil(10_000) {
+                context.packageManager.queryIntentActivities(launcher, 0).map { it.activityInfo.name } == listOf(alias)
+            }
+        }
+        openRow(iconsTitle)
+        click(classicChoice)
+        waitForLauncher(LauncherIcons.OLD_ICON)
+        val activity = ComponentName(context, MainActivityV2::class.java)
+        assertTrue(context.packageManager.getActivityInfo(activity, 0).enabled)
+        val classic = ComponentName(context, LauncherIcons.OLD_ICON)
+        val icon = context.packageManager.getActivityInfo(classic, PackageManager.MATCH_DISABLED_COMPONENTS).icon
+        assertTrue(icon == R.mipmap.ic_launcher_classic || icon == R.mipmap.ic_launcher_classic_round)
+        openRow(iconsTitle)
+        await(classicChoice and isSelected())
+        compose.capturePhoneReview("launcher-classic-selected")
+        click(newChoice)
+        waitForLauncher(LauncherIcons.DEFAULT_LAUNCHER_ALIAS)
+
         openRow(layoutTitle)
         await(grid and isSelected())
         click(stacked)

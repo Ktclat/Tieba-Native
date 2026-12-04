@@ -92,7 +92,6 @@ private fun ColumnScope.ExplorePageTab(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ExplorePage() {
-    val account = LocalAccount.current
     val navigator = LocalNavigator.current
 
     val pages = remember {
@@ -114,7 +113,7 @@ fun ExplorePage() {
             ),
         ).toImmutableList()
     }
-    val pagerState = rememberPagerState(initialPage = if (account != null) 0 else 1) { pages.size }
+    val pagerState = rememberPagerState(initialPage = 1) { pages.size }
     val coroutineScope = rememberCoroutineScope()
 
     if (LocalShouldLoad.current) {
