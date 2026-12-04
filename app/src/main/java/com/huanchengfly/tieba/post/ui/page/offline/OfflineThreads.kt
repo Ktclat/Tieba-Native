@@ -116,11 +116,13 @@ internal object OfflineThreads {
                         temp.delete()
                     }
                 }
-                val record = snapshot.copy(floors = snapshot.floors.map { floor ->
+                val updated = snapshot.floors.map { floor ->
                     floor.copy(body = floor.body.map { part ->
                         if (part.image == null) part else part.copy(image = stored[part.image])
                     })
-                })
+                }.associateBy { it.number }
+                val earlier = read(directory)?.floors.orEmpty().filterNot { it.number in updated }
+                val record = snapshot.copy(floors = (earlier + updated.values).sortedBy { it.number })
                 val index = AtomicFile(File(directory, "thread.json"))
                 val bytes = Json.encodeToString(OfflineThread.serializer(), record).encodeToByteArray()
                 if (bytes.size.toLong() > budget + index.baseFile.length()) throw IOException("Offline storage is full")
@@ -132,7 +134,9 @@ internal object OfflineThreads {
                     index.failWrite(output)
                     throw error
                 }
-                directory.listFiles().orEmpty().filter { it.name.startsWith("image-") && it.name !in stored.values }
+                val usedImages = record.floors.flatMap { it.body }.mapNotNull { it.image }.toSet()
+                directory.listFiles().orEmpty()
+                    .filter { it.name.startsWith("image-") && it.name !in usedImages }
                     .forEach { it.delete() }
                 urls.size - stored.size
             } catch (error: Exception) {

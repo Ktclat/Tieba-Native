@@ -1,6 +1,7 @@
 """Run the installed app's Pixel 9 UI checks and collect their screenshots."""
 
 import argparse
+import re
 from pathlib import Path
 from subprocess import CalledProcessError
 
@@ -32,7 +33,8 @@ def run(test_apk, output):
         if Path(name).name == name and (name.endswith(".png") or name in {"gestures.tsv", "gallery-controls.tsv"}):
             (output / name).write_bytes(adb("exec-out", "run-as", PACKAGE, "cat", directory + "/" + name))
     print(report, flush=True)
-    if "OK (15 tests)" not in report:
+    completed = re.search(r"(?m)^OK \((\d+) tests?\)$", report)
+    if completed is None or int(completed.group(1)) < 16:
         raise RuntimeError("Android phone review instrumentation failed")
     expected = {"launcher-classic-selected.png", "discussion-topic.png", "discussion-menu.png", "discussion-actions-hidden.png", "discussion-preview.png", "discussion-expanded.png", "gestures.tsv",
                 "gallery-first.png", "gallery-second.png", "gallery-share.png", "gallery-controls.tsv",
