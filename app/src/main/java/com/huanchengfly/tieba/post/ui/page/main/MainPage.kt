@@ -1,6 +1,8 @@
 package com.huanchengfly.tieba.post.ui.page.main
 
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -59,6 +61,11 @@ import com.ramcosta.composedestinations.annotation.RootNavGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 
 internal val LocalOpenMainProfile = staticCompositionLocalOf<(() -> Unit)?> { null }
 
@@ -183,8 +190,23 @@ fun MainPage(
     val navScroll = remember(selectedId, navigationType, navScrollRangePx) { MainNavigationScrollState(navScrollRangePx) }
     val floating by context.dataStore.collectPreferenceAsState(FloatingNavigationBarKey, false)
     val feedUnderToolbar = compact && floating && (selectedId == "home" || selectedId == "explore")
-    BackHandler(enabled = selectedIndex != 0 && LocalDestination.current == MainPageDestination) {
-        selection.select(navigationItems.first().id)
+    val homeTabId = navigationItems.first().id
+    val backProgress = remember { Animatable(0f) }
+    val showingHomePreview by remember { derivedStateOf { backProgress.value > 0f } }
+    PredictiveBackHandler(enabled = selectedIndex != 0 && LocalDestination.current == MainPageDestination) { events ->
+        val originalTab = selection.id
+        try {
+            events.collect { backProgress.snapTo(it.progress.coerceIn(0f, 1f)) }
+            if (backProgress.value > 0f) backProgress.animateTo(1f, tween(150))
+            if (selection.id == originalTab) selection.select(homeTabId)
+            backProgress.snapTo(0f)
+        } catch (cancelled: CancellationException) {
+            if (currentCoroutineContext().isActive) backProgress.animateTo(0f, tween(175))
+            else {
+                withContext(NonCancellable) { backProgress.snapTo(0f) }
+                throw cancelled
+            }
+        }
     }
     val onSelect: (Int) -> Unit = { index ->
         navigationItems.getOrNull(index)?.let { item ->
@@ -232,6 +254,8 @@ fun MainPage(
                             selectedId = selectedId,
                             navigationItems = navigationItems,
                             modifier = Modifier.fillMaxSize().then(viewport),
+                            previewId = homeTabId.takeIf { showingHomePreview && it != selectedId },
+                            previewProgress = { backProgress.value },
                         )
                     }
                 }

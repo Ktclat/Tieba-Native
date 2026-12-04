@@ -34,6 +34,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.MutableCreationExtras
+import kotlin.math.roundToInt
 import kotlin.reflect.KClass
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -62,19 +63,21 @@ internal fun rememberMainTabSelection(initialId: String): MainTabSelection = rem
     saver = Saver(save = { it.id }, restore = { MainTabSelection(it) }),
 ) { MainTabSelection(initialId) }
 
-/** Retain visited tabs and lay out only the selected tab. */
+/** Retain visited tabs and lay out the selected tab alongside a back preview when needed. */
 @Composable
 internal fun MainTabHost(
     selectedId: String,
     navigationItems: ImmutableList<NavigationItem>,
     modifier: Modifier = Modifier,
+    previewId: String? = null,
+    previewProgress: () -> Float = { 0f },
 ) {
     Layout(modifier = modifier.clipToBounds(), content = {
         navigationItems.forEach { item ->
             key(item.id) {
                 val active = item.id == selectedId
                 var visited by remember { mutableStateOf(false) }
-                if (active || visited) {
+                if (active || visited || item.id == previewId) {
                     if (active) SideEffect { visited = true }
                     val focusManager = LocalFocusManager.current
                     var hasFocus by remember { mutableStateOf(false) }
@@ -100,8 +103,12 @@ internal fun MainTabHost(
         }
     }) { children, constraints ->
         val selected = children.firstOrNull { it.layoutId == selectedId }?.measure(constraints)
-        layout(selected?.width ?: constraints.minWidth, selected?.height ?: constraints.minHeight) {
-            selected?.place(0, 0)
+        val previous = previewId?.let { id -> children.firstOrNull { it.layoutId == id }?.measure(constraints) }
+        val width = selected?.width ?: constraints.minWidth
+        layout(width, selected?.height ?: constraints.minHeight) {
+            val moved = if (previous != null) (width * previewProgress()).roundToInt() else 0
+            previous?.place(moved - width, 0)
+            selected?.place(moved, 0)
         }
     }
 }

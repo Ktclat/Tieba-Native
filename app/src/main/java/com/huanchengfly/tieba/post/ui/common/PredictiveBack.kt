@@ -66,7 +66,7 @@ internal fun ProvideBackDispatcher(predictive: Boolean, content: @Composable () 
 }
 
 internal fun AnimatedContentTransitionScope<NavBackStackEntry>.pageBackEnter(): EnterTransition =
-    slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(240, easing = LinearEasing)) { it / 4 }
+    slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(240, easing = LinearEasing))
 
 internal fun AnimatedContentTransitionScope<NavBackStackEntry>.pageBackExit(): ExitTransition =
     slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(240, easing = LinearEasing))

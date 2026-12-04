@@ -234,6 +234,11 @@ class PixelBackGestureTest {
             gesture("tab-left-cancel", left = true, cancel = true, source = "请先登录", destination = "热榜")
             gesture("tab-right-commit", left = false, cancel = false, source = "请先登录", destination = "热榜")
             tap("我")
+            gesture("app-tab-back-cancel", left = true, cancel = true, source = "请先登录",
+                destination = "热榜", expectPreview = true, insideApp = true)
+            gesture("app-tab-back-commit", left = true, cancel = false, source = "请先登录",
+                destination = "热榜", expectPreview = true, insideApp = true)
+            tap("我")
             tap("设置")
             tap("个性化")
             gesture("page-right-cancel", left = false, cancel = true, source = "字体大小", destination = "使用习惯")

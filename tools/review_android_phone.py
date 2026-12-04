@@ -51,7 +51,7 @@ def run(test_apk, output):
     expected.update(f"{name}-{stage}.png" for name in
                     ("tab-left-cancel", "tab-right-commit", "page-right-cancel", "page-left-commit",
                      "predictive-page-left-cancel", "predictive-page-right-commit",
-                     "app-settings-back-cancel", "app-settings-back-commit")
+                     "app-settings-back-cancel", "app-settings-back-commit", "app-tab-back-cancel", "app-tab-back-commit")
                     for stage in ("before", "drag", "settled"))
     missing = expected.difference(files)
     if missing:
