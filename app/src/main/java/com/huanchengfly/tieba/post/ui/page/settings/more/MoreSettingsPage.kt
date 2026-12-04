@@ -35,7 +35,6 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
 import com.huanchengfly.tieba.post.utils.ImageCacheUtil
-import com.huanchengfly.tieba.post.utils.appPreferences
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlin.concurrent.thread
@@ -78,25 +77,6 @@ fun MoreSettingsPage(
                 .padding(paddingValues)
                 .fillMaxSize(),
         ) {
-            if (context.appPreferences.showExperimentalFeatures) {
-                prefsItem {
-                    SwitchPref(
-                        leadingIcon = {
-                            LeadingIcon {
-                                AvatarIcon(
-                                    icon = ImageVector.vectorResource(R.drawable.ms_bug_report),
-                                    size = Sizes.Small,
-                                    contentDescription = null,
-                                )
-                            }
-                        },
-                        key = "checkCIUpdate",
-                        title = stringResource(id = R.string.title_check_ci_update),
-                        defaultChecked = false,
-                        summary = stringResource(id = R.string.tip_check_ci_update)
-                    )
-                }
-            }
             prefsItem {
                 SwitchPref(
                     leadingIcon = {
@@ -128,7 +108,7 @@ fun MoreSettingsPage(
                             )
                         }
                     },
-                    enabled = dependNot(key = "use_webview"),
+                    enabled = dependNot(key = "use_webview", defaultValue = true),
                     key = "use_custom_tabs",
                     title = stringResource(id = R.string.title_use_custom_tabs),
                     defaultChecked = true,

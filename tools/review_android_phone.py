@@ -34,9 +34,9 @@ def run(test_apk, output):
             (output / name).write_bytes(adb("exec-out", "run-as", PACKAGE, "cat", directory + "/" + name))
     print(report, flush=True)
     completed = re.search(r"(?m)^OK \((\d+) tests?\)$", report)
-    if completed is None or int(completed.group(1)) < 17:
+    if completed is None or int(completed.group(1)) < 19:
         raise RuntimeError("Android phone review instrumentation failed")
-    expected = {"thread-return-preview.png", "launcher-classic-selected.png", "discussion-topic.png", "discussion-menu.png", "discussion-actions-hidden.png", "discussion-preview.png", "discussion-expanded.png", "gestures.tsv",
+    expected = {"thread-return-preview.png", "thread-author-swipe-preview.png", "forum-group-fullscreen-editor.png", "launcher-classic-selected.png", "discussion-topic.png", "discussion-menu.png", "discussion-actions-hidden.png", "discussion-preview.png", "discussion-expanded.png", "gestures.tsv",
                 "gallery-first.png", "gallery-second.png", "gallery-share.png", "gallery-controls.tsv",
                 "forum-normal.png", "forum-missing.png", "forum-good.png", "forum-sort.png", "forum-categories.png",
                 "search-empty.png", "search-chinese.png", "navigation-standard.png", "navigation-setting.png",

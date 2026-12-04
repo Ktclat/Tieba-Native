@@ -149,6 +149,7 @@ import com.huanchengfly.tieba.post.ui.page.destinations.ForumPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.SubPostsPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
+import com.huanchengfly.tieba.post.ui.page.user.UserProfileSwipePreview
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyArgs
 import com.huanchengfly.tieba.post.ui.page.reply.openReply
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
@@ -1013,15 +1014,25 @@ fun ThreadPage(
     val showReplyAction = !context.appPreferences.hideReply
     val swipeToAuthor by context.dataStore.collectPreferenceAsState(ThreadAuthorSwipeKey, true)
     val topicAuthorId = threadAuthorId(firstPost?.get(), topic, author?.get())
+    val profileAuthor = listOfNotNull(firstPost?.get()?.author, topic?.author, author?.get())
+        .firstOrNull { it.id == topicAuthorId }
+    val previewName = profileAuthor?.commentDisplayName(context)
+    val previewPortrait = profileAuthor?.let { it.portraith.ifBlank { it.portrait } }
+    val foreground = LocalDestination.current?.baseRoute == ThreadPageDestination.baseRoute
     val actionScroll = rememberThreadActionScroll(threadId)
     val backDispatcher = if (
-        LocalDestination.current?.baseRoute == ThreadPageDestination.baseRoute &&
-        LocalNavController.current.previousBackStackEntry != null
+        foreground && LocalNavController.current.previousBackStackEntry != null
     ) LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher else null
     ProvideNavigator(navigator = navigator) {
         ThreadAuthorSwipeArea(
             authorId = topicAuthorId.takeIf { swipeToAuthor && !menuOpen },
-            onOpen = { navigator.navigate(UserProfilePageDestination(it)) },
+            onOpen = { id, progress ->
+                navigator.navigate(UserProfilePageDestination(
+                    id, authorSwipeProgress = progress, previewName = previewName, previewPortrait = previewPortrait,
+                ))
+            },
+            foreground = foreground,
+            authorPreview = { UserProfileSwipePreview(previewName, previewPortrait) },
             onBack = if (!menuOpen && !findOpen && markBeforeBack == null) ::leaveThread else null,
             confirmBack = isCollected,
             backDispatcher = backDispatcher,

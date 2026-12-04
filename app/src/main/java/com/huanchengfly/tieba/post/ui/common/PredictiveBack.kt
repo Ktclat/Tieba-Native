@@ -8,6 +8,7 @@ import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
@@ -16,6 +17,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.navigation.NavBackStackEntry
+import kotlin.math.roundToInt
 
 internal val PredictiveBackKey = booleanPreferencesKey("predictiveBack")
 
@@ -68,3 +70,15 @@ internal fun AnimatedContentTransitionScope<NavBackStackEntry>.threadReturnEnter
 
 internal fun AnimatedContentTransitionScope<NavBackStackEntry>.threadReturnExit(): ExitTransition =
     slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(240, easing = LinearEasing))
+
+internal fun AnimatedContentTransitionScope<NavBackStackEntry>.authorSwipeEnter(progress: Float): EnterTransition =
+    slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(
+        durationMillis = authorSwipeDuration(progress), easing = FastOutSlowInEasing,
+    )) { (it * (1f - progress)).roundToInt() }
+
+internal fun AnimatedContentTransitionScope<NavBackStackEntry>.authorSwipeExit(progress: Float): ExitTransition =
+    slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(
+        durationMillis = authorSwipeDuration(progress), easing = FastOutSlowInEasing,
+    )) { (it * (1f - progress)).roundToInt() }
+
+private fun authorSwipeDuration(progress: Float) = (260 * (1f - progress)).roundToInt().coerceAtLeast(100)

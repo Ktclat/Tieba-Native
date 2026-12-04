@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Tab
@@ -53,6 +54,8 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
@@ -111,6 +114,9 @@ import kotlinx.coroutines.launch
 fun UserProfilePage(
     uid: Long,
     navigator: DestinationsNavigator,
+    authorSwipeProgress: Float = 0f,
+    previewName: String? = null,
+    previewPortrait: String? = null,
     viewModel: UserProfileViewModel = pageViewModel(),
 ) {
     val account = LocalAccount.current
@@ -145,6 +151,11 @@ fun UserProfilePage(
         prop1 = UserProfileUiState::disableButton,
         initial = false
     )
+
+    if (authorSwipeProgress > 0f && user == null && isRefreshing && error == null) {
+        UserProfileSwipePreview(previewName, previewPortrait, onBack = { navigator.navigateUp() })
+        return
+    }
 
     val isError by remember {
         derivedStateOf { error != null }
@@ -187,6 +198,41 @@ fun UserProfilePage(
                     }
                 )
             }
+        }
+    }
+}
+
+@Composable
+internal fun UserProfileSwipePreview(name: String?, portrait: String?, onBack: (() -> Unit)? = null) {
+    MyScaffold(
+        modifier = Modifier.fillMaxSize(),
+        backgroundColor = MaterialTheme.colorScheme.surface,
+        topBar = {
+            Toolbar(
+                title = stringResource(R.string.user_profile_page),
+                navigationIcon = { BackNavigationIcon(onBack ?: {}) },
+            )
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Avatar(StringUtil.getBigAvatarUrl(portrait), size = 64.dp, contentDescription = null)
+                if (!name.isNullOrBlank()) {
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                }
+            }
+            if (onBack != null) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
     }
 }

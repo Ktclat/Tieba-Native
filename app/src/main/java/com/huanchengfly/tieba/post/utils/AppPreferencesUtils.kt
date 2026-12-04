@@ -58,10 +58,6 @@ open class AppPreferencesUtils private constructor(private val preferencesDataSt
 
     var blockVideo by DataStoreDelegates.boolean(defaultValue = false)
 
-    var checkCIUpdate by DataStoreDelegates.boolean(
-        defaultValue = false
-    )
-
     var collectThreadSeeLz by DataStoreDelegates.boolean(
         defaultValue = true,
         key = "collect_thread_see_lz"
@@ -163,8 +159,6 @@ open class AppPreferencesUtils private constructor(private val preferencesDataSt
         defaultValue = false,
         key = "show_both_username_and_nickname"
     )
-
-    var showExperimentalFeatures by DataStoreDelegates.boolean(defaultValue = false)
 
 
     var showTopForumInNormalList by DataStoreDelegates.boolean(

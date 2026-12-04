@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +38,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
@@ -53,11 +55,13 @@ internal val ThreadAuthorSwipeKey = booleanPreferencesKey("threadAuthorSwipe")
 @Composable
 internal fun ThreadAuthorSwipeArea(
     authorId: Long?,
-    onOpen: (Long) -> Unit,
+    onOpen: (Long, Float) -> Unit,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     confirmBack: Boolean = false,
     backDispatcher: OnBackPressedDispatcher? = null,
+    foreground: Boolean = true,
+    authorPreview: (@Composable BoxScope.() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     if (authorId == null && onBack == null) {
@@ -66,11 +70,12 @@ internal fun ThreadAuthorSwipeArea(
     }
 
     var progress by remember { mutableFloatStateOf(0f) }
+    var openingAuthor by remember { mutableStateOf(false) }
     var backOffset by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
     val coordinates = remember { SwipeCoordinates() }
     val dispatcher = backDispatcher.takeUnless { confirmBack }
-    val showAffordance by remember { derivedStateOf { progress > 0f } }
+    val showAuthor by remember { derivedStateOf { progress > 0f } }
     val open by rememberUpdatedState(onOpen)
     val back by rememberUpdatedState(onBack)
     val needsConfirmation by rememberUpdatedState(confirmBack)
@@ -80,8 +85,21 @@ internal fun ThreadAuthorSwipeArea(
     val leftInset = maxOf(with(density) { 24.dp.toPx() }, systemGestures.getLeft(density, layoutDirection).toFloat())
     val rightInset = maxOf(with(density) { 24.dp.toPx() }, systemGestures.getRight(density, layoutDirection).toFloat())
     val motion = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
-    LaunchedEffect(dragging) {
-        if (dragging) return@LaunchedEffect
+    LaunchedEffect(foreground) {
+        if (foreground) {
+            progress = 0f
+            openingAuthor = false
+        }
+    }
+    LaunchedEffect(openingAuthor, foreground) {
+        if (openingAuthor && foreground) {
+            // Recover the post if the navigator could not open the destination.
+            delay(350)
+            openingAuthor = false
+        }
+    }
+    LaunchedEffect(dragging, openingAuthor) {
+        if (dragging || openingAuthor) return@LaunchedEffect
         if (progress > 0f) animate(progress, 0f, animationSpec = motion) { value, _ ->
             progress = value.coerceIn(0f, 1f)
         }
@@ -92,12 +110,13 @@ internal fun ThreadAuthorSwipeArea(
 
     val gestures = Modifier.clipToBounds()
         .onGloballyPositioned { coordinates.value = it }
-        .pointerInput(authorId, onBack != null, dispatcher, leftInset, rightInset) {
+        .pointerInput(authorId, onBack != null, dispatcher, foreground, authorPreview != null, leftInset, rightInset) {
             val authorThreshold = 64.dp.toPx()
             val backThreshold = 88.dp.toPx()
             val slop = viewConfiguration.touchSlop
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
+                if (!foreground || openingAuthor) return@awaitEachGesture
                 val start = down.position.x
                 val fromLeft = back != null && start in leftInset..(size.width * .45f)
                 val fromRight = authorId != null && start in (size.width * .55f)..(size.width - rightInset)
@@ -124,7 +143,10 @@ internal fun ThreadAuthorSwipeArea(
                                 when {
                                     predictive != null -> predictive.onBackPressed()
                                     fromLeft -> back?.invoke()
-                                    authorId != null -> open(authorId)
+                                    authorId != null -> {
+                                        openingAuthor = authorPreview != null
+                                        open(authorId, progress.takeIf { openingAuthor } ?: 0f)
+                                    }
                                 }
                             }
                             break
@@ -144,6 +166,7 @@ internal fun ThreadAuthorSwipeArea(
                                 ))
                                 fromLeft && !needsConfirmation -> backOffset = delta.coerceIn(0f, size.width * .25f)
                                 fromLeft -> Unit
+                                authorPreview != null -> progress = (delta / size.width).coerceIn(0f, .9f)
                                 else -> progress = (delta / threshold).coerceIn(0f, 1f)
                             }
                             change.consume()
@@ -159,9 +182,13 @@ internal fun ThreadAuthorSwipeArea(
         }
     Box(modifier.then(gestures)) {
         Box(Modifier.fillMaxSize().graphicsLayer {
-            translationX = backOffset - progress * 32.dp.toPx()
+            translationX = backOffset - progress * if (authorPreview != null) size.width else 32.dp.toPx()
         }, content = content)
-        if (showAffordance) {
+        if (showAuthor && authorPreview != null) {
+            Box(Modifier.matchParentSize().clearAndSetSemantics {}.graphicsLayer {
+                translationX = size.width * (1f - progress)
+            }, content = authorPreview)
+        } else if (showAuthor) {
             Box(
                 modifier = Modifier.align(AbsoluteAlignment.CenterRight).size(40.dp).graphicsLayer {
                     translationX = (1f - progress) * size.width

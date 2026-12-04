@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import com.google.accompanist.drawablepainter.rememberDrawablePainter
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.ui.common.PredictiveBackKey
+import com.huanchengfly.tieba.post.ui.common.theme.compose.LocalAppThemeName
+import com.huanchengfly.tieba.post.ui.common.theme.compose.LocalDisplayPreferences
 import com.huanchengfly.tieba.post.activities.AppFontSizeActivity
 import com.huanchengfly.tieba.post.dataStore
 import com.huanchengfly.tieba.post.goToActivity
@@ -217,8 +219,11 @@ fun CustomSettingsPage(
                 }
             }
             prefsItem {
+                val display = LocalDisplayPreferences.current
                 SwitchPref(
                     key = "status_bar_darker",
+                    enabled = display.toolbarPrimaryColor && !display.dynamicColor &&
+                        !ThemeUtil.isTranslucentTheme(LocalAppThemeName.current),
                     title = stringResource(id = R.string.title_settings_status_bar_darker),
                     summary = stringResource(id = R.string.summary_settings_status_bar_darker),
                     defaultChecked = true,

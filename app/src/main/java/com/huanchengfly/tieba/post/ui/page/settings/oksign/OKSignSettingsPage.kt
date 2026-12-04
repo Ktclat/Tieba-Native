@@ -137,7 +137,7 @@ fun OKSignSettingsPage(
                     defaultValue = "09:00",
                     summary = { stringResource(id = R.string.summary_auto_sign_time, it) },
                     dialogTitle = stringResource(id = R.string.title_auto_sign_time),
-                    enabled = depend(key = "auto_sign")
+                    enabled = depend(key = "auto_sign", defaultValue = false)
                 )
             }
             prefsItem {

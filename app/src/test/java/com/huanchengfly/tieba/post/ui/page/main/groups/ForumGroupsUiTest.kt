@@ -8,11 +8,11 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import com.huanchengfly.tieba.post.ui.AppContextRule
-import com.huanchengfly.tieba.post.ui.InTestDialogWindow
 import com.huanchengfly.tieba.post.ui.captureReviewImage
 import com.huanchengfly.tieba.post.ui.common.theme.compose.TiebaLiteTheme
 import org.junit.Assert.assertEquals
@@ -38,16 +38,15 @@ class ForumGroupsUiTest {
             val view = LocalView.current
             SideEffect { host = view }
             TiebaLiteTheme {
-                InTestDialogWindow {
-                    ManageForumGroups(
-                        groups = emptyList(), available = listOf(forum, GroupForum(25, "摄影")),
-                        onSave = { _, name, members -> saved = name to members },
-                        onDelete = {}, onDismiss = {},
-                    )
-                }
+                ForumGroupsScreen(
+                    groups = emptyList(), available = listOf(forum, GroupForum(25, "摄影")),
+                    onSave = { _, name, members -> saved = name to members },
+                    onDelete = {}, onDismiss = {},
+                )
             }
         }
-        compose.onNodeWithText("新建吧组").performClick()
+        compose.captureReviewImage(host, "forum-group-manager-phone.png")
+        compose.onNodeWithContentDescription("新建吧组").performClick()
         compose.onNodeWithText("分组名称").performTextReplacement("数码")
         compose.onNodeWithText("搜索关注的吧").performTextReplacement("安卓")
         val match = compose.onNode(hasText("安卓") and isToggleable())

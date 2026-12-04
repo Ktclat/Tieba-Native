@@ -160,9 +160,9 @@
     <string name="title_use_webview">使用内置浏览器</string>
     <string name="tip_use_webview_on">所有链接都将使用内置浏览器打开</string>
     <string name="tip_use_webview">仅贴吧链接将使用内置浏览器打开</string>
-    <string name="title_use_custom_tabs">使用 Custom Tabs</string>
-    <string name="tip_use_custom_tab_on">非贴吧链接将使用 Custom Tabs 打开（需安装 Chrome）</string>
-    <string name="tip_use_custom_tab">开启后非贴吧链接将使用 Custom Tabs 打开（需安装 Chrome）</string>
+    <string name="title_use_custom_tabs">使用浏览器标签页</string>
+    <string name="tip_use_custom_tab_on">非贴吧链接将在支持标签页的浏览器中打开</string>
+    <string name="tip_use_custom_tab">开启后用浏览器标签页打开非贴吧链接</string>
     <string name="title_settings_read_habit">使用习惯</string>
     <string name="settings_collect_thread_see_lz">收藏贴自动开启只看楼主</string>
     <string name="tip_collect_thread_see_lz">开启后，从收藏进入的贴子将自动切换至只看楼主</string>
@@ -294,8 +294,6 @@
     <string name="title_dialog_error_detail">错误详情</string>
     <string name="button_copy_detail">复制详情</string>
     <string name="snackbar_error">出现了一点小问题(%1$d)</string>
-    <string name="toast_experimental_features_enabled">已启用实验性特性</string>
-    <string name="toast_experimental_features_disabled">已禁用实验性特性</string>
     <string name="button_official_client_reply">在官方客户端回复</string>
     <string name="toast_official_client_not_install">未安装官方版客户端</string>
     <string name="title_post_or_reply_warning">回复失败时显示官方入口</string>
@@ -371,8 +369,6 @@
     <string name="summary_oksign_use_official_oksign">先使用官方一键签到减少需签到吧数量，以加快签到速度</string>
     <string name="title_stat_posts_num">回贴</string>
     <string name="toast_feature_unavailable">该功能尚未实现</string>
-    <string name="title_check_ci_update">接收自动构建版本更新</string>
-    <string name="tip_check_ci_update">仅供测试</string>
     <string name="desc_permission_post_notifications">用于发送消息通知、显示一键签到进度</string>
     <string name="desc_current_account">当前登录</string>
     <string name="source_code">开源代码</string>
@@ -580,11 +576,11 @@
     <string name="summary_use_photo_picker">将使用原生的照片选择器</string>
     <string name="desc_show">显示</string>
     <string name="title_settings_status_bar_darker">状态栏遮罩</string>
-    <string name="summary_settings_status_bar_darker">开启后非白色主题状态栏将略微变暗</string>
+    <string name="summary_settings_status_bar_darker">使用固定主题色顶栏时，可调深状态栏颜色</string>
     <string name="desc_input_color">手动输入颜色</string>
     <string name="release_to_load_latest_posts">松开加载最新回复</string>
     <string name="pull_to_load_latest_posts">继续上拉加载最新回复</string>
-    <string name="settings_home_page_show_history_forum">首页显示最近逛的吧</string>
+    <string name="settings_home_page_show_history_forum">在进吧显示最近逛的吧</string>
     <string name="wallpaper_position">壁纸 %1$d</string>
     <string name="play_voice">播放语音</string>
     <string name="pause_voice">暂停语音</string>
@@ -648,4 +644,7 @@
     <string name="forum_group_load_error">有 %1$d 个吧的帖子未能加载</string>
     <string name="forum_group_load_more">加载更多帖子</string>
     <string name="forum_group_action_failed">操作失败，请重试</string>
+    <string name="forum_group_name_taken">已有同名吧组</string>
+    <string name="forum_group_selected_count">已选 %1$d 个吧</string>
+    <string name="user_profile_page">用户主页</string>
 </resources>

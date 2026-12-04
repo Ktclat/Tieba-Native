@@ -43,6 +43,7 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -52,7 +53,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -68,11 +72,17 @@ import com.huanchengfly.tieba.post.arch.wrapImmutable
 import com.huanchengfly.tieba.post.ui.capturePhoneReview
 import com.huanchengfly.tieba.post.ui.common.PicContentRender
 import com.huanchengfly.tieba.post.ui.common.ProvideBackDispatcher
+import com.huanchengfly.tieba.post.ui.common.authorSwipeEnter
+import com.huanchengfly.tieba.post.ui.common.authorSwipeExit
 import com.huanchengfly.tieba.post.ui.common.threadReturnEnter
 import com.huanchengfly.tieba.post.ui.common.threadReturnExit
 import com.huanchengfly.tieba.post.ui.common.theme.compose.TiebaLiteTheme
 import com.huanchengfly.tieba.post.ui.common.windowsizeclass.calculateWindowSizeClass
 import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
+import com.huanchengfly.tieba.post.ui.page.main.groups.ForumGroup
+import com.huanchengfly.tieba.post.ui.page.main.groups.GroupForum
+import com.huanchengfly.tieba.post.ui.page.main.groups.ManageForumGroups
+import com.huanchengfly.tieba.post.ui.page.user.UserProfileSwipePreview
 import com.huanchengfly.tieba.post.ui.page.subposts.SubPostItem
 import com.huanchengfly.tieba.post.ui.page.subposts.SubPostItemData
 import com.huanchengfly.tieba.post.ui.page.subposts.SubPostsHeading
@@ -114,7 +124,7 @@ class PixelDiscussionReviewTest {
                 TiebaLiteTheme {
                     ThreadAuthorSwipeArea(
                         authorId = null,
-                        onOpen = {},
+                        onOpen = { _, _ -> },
                         onBack = { exits++ },
                         modifier = Modifier.fillMaxSize().testTag("thread-swipe-area"),
                     ) {
@@ -163,7 +173,7 @@ class PixelDiscussionReviewTest {
                             }
                             composable("post") {
                                 ThreadAuthorSwipeArea(
-                                    authorId = null, onOpen = {}, onBack = { nav.navigateUp() },
+                                    authorId = null, onOpen = { _, _ -> }, onBack = { nav.navigateUp() },
                                     backDispatcher = dispatcher,
                                 ) {
                                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
@@ -197,6 +207,102 @@ class PixelDiscussionReviewTest {
         viewport.performTouchInput { swipeRight(startX = width * 0.23f, endX = width * 0.75f) }
         previous.assertIsDisplayed()
         post.assertDoesNotExist()
+    }
+
+    @Test fun authorProfileSlidesInWithThePointerAndContinuesIntoTheDestination() {
+        val activity = compose.activity
+        var committedProgress = 0f
+        compose.runOnUiThread {
+            activity.setContent {
+                TiebaLiteTheme {
+                    val nav = rememberNavController()
+                    var foreground by remember { mutableStateOf(true) }
+                    NavHost(
+                        nav, startDestination = "post",
+                        modifier = Modifier.fillMaxSize().testTag("author-swipe-viewport"),
+                        enterTransition = {
+                            val progress = targetState.arguments?.getFloat("progress") ?: 0f
+                            if (progress > 0f) authorSwipeEnter(progress) else EnterTransition.None
+                        },
+                        exitTransition = {
+                            val progress = targetState.arguments?.getFloat("progress") ?: 0f
+                            if (progress > 0f) authorSwipeExit(progress) else ExitTransition.None
+                        },
+                    ) {
+                        composable("post") {
+                            ThreadAuthorSwipeArea(
+                                authorId = 41L,
+                                foreground = foreground,
+                                onOpen = { _, progress ->
+                                    committedProgress = progress
+                                    foreground = false
+                                    nav.navigate("author/$progress")
+                                },
+                                authorPreview = { UserProfileSwipePreview("北岸徒步", null) },
+                            ) {
+                                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.secondaryContainer)
+                                    .testTag("swiped-post")) {
+                                    Text("周末沿江路线", Modifier.padding(32.dp))
+                                }
+                            }
+                        }
+                        composable("author/{progress}", arguments = listOf(navArgument("progress") { type = NavType.FloatType })) {
+                            UserProfileSwipePreview("北岸徒步", null, onBack = { nav.navigateUp() })
+                        }
+                    }
+                }
+            }
+        }
+
+        val viewport = compose.onNodeWithTag("author-swipe-viewport")
+        val post = compose.onNodeWithTag("swiped-post")
+        val edge = post.fetchSemanticsNode().boundsInRoot.right
+        viewport.performTouchInput {
+            down(Offset(width * .83f, height * .53f))
+            moveTo(Offset(width * .42f, height * .53f))
+        }
+        assertTrue(post.fetchSemanticsNode().boundsInRoot.right < edge - 8f)
+        compose.capturePhoneReview("thread-author-swipe-preview")
+        viewport.performTouchInput { cancel() }
+        assertTrue(abs(post.fetchSemanticsNode().boundsInRoot.right - edge) < 1f)
+        compose.runOnIdle { assertTrue(committedProgress == 0f) }
+
+        viewport.performTouchInput { swipeLeft(startX = width * .81f, endX = width * .24f) }
+        compose.onNodeWithText("北岸徒步").assertIsDisplayed()
+        post.assertDoesNotExist()
+        compose.runOnIdle { assertTrue(committedProgress in .1f..0.9f) }
+    }
+
+    @Test fun fullScreenForumGroupEditorFiltersSelectsAndSaves() {
+        val activity = compose.activity
+        val androidForum = GroupForum(41, "安卓")
+        var saved: ForumGroup? = null
+        compose.runOnUiThread {
+            activity.setContent {
+                TiebaLiteTheme {
+                    var groups by remember { mutableStateOf(emptyList<ForumGroup>()) }
+                    ManageForumGroups(
+                        groups = groups, available = listOf(androidForum, GroupForum(25, "摄影")),
+                        onSave = { _, name, forums ->
+                            val group = ForumGroup("device-group", name, forums)
+                            saved = group
+                            groups = listOf(group)
+                        },
+                        onDelete = {}, onDismiss = {},
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithContentDescription("新建吧组").performClick()
+        compose.onNodeWithText("分组名称").performTextReplacement("数码")
+        compose.onNodeWithText("搜索关注的吧").performTextReplacement("安卓")
+        compose.onNode(hasText("安卓") and isToggleable()).performClick()
+        compose.onNodeWithText("已选 1 个吧").assertIsDisplayed()
+        compose.capturePhoneReview("forum-group-fullscreen-editor")
+        compose.onNodeWithText("保存").performClick()
+        compose.onNodeWithText("数码").assertIsDisplayed()
+        compose.runOnIdle { assertTrue(saved?.forums == listOf(androidForum)) }
     }
 
     @Test fun reviewThreadFiltersAndOpenNestedReplies() {
@@ -343,7 +449,7 @@ class PixelDiscussionReviewTest {
             key(expanded) {
                 ThreadAuthorSwipeArea(
                     authorId = if (expanded) null else requireNotNull(topic.author).id,
-                    onOpen = { authorVisits++ },
+                    onOpen = { _, _ -> authorVisits++ },
                     modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(padding)
                         .navigationBarsPadding()
                         .then(if (expanded) Modifier else Modifier.nestedScroll(hideActions)),

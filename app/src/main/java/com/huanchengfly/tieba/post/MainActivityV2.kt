@@ -49,6 +49,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.flowWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavHostController
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.compose.rememberNavController
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
@@ -68,6 +69,8 @@ import com.huanchengfly.tieba.post.services.NotifyJobService
 import com.huanchengfly.tieba.post.ui.common.LocalContentBlockRules
 import com.huanchengfly.tieba.post.ui.common.PredictiveBackKey
 import com.huanchengfly.tieba.post.ui.common.ProvideBackDispatcher
+import com.huanchengfly.tieba.post.ui.common.authorSwipeEnter
+import com.huanchengfly.tieba.post.ui.common.authorSwipeExit
 import com.huanchengfly.tieba.post.ui.common.threadReturnEnter
 import com.huanchengfly.tieba.post.ui.common.threadReturnExit
 import com.huanchengfly.tieba.post.utils.LocalBlockRuleStore
@@ -78,6 +81,7 @@ import com.huanchengfly.tieba.post.ui.page.thread.tabs.rememberThreadTabs
 import com.huanchengfly.tieba.post.ui.page.NavGraphs
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
+import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
 import com.huanchengfly.tieba.post.ui.page.main.MainNavigationPreferences
 import com.huanchengfly.tieba.post.ui.utils.DevicePosture
 import com.huanchengfly.tieba.post.ui.utils.isBookPosture
@@ -136,6 +140,15 @@ val LocalNavController =
     staticCompositionLocalOf<NavHostController> { throw IllegalStateException("not allowed here!") }
 val LocalDestination = compositionLocalOf<DestinationSpec<*>?> { null }
 internal val LocalVisibleMainTabs = compositionLocalOf { MainNavigationPreferences.visibleIds(MainNavigationPreferences.options.keys) }
+
+private fun authorSwipeProgress(from: NavBackStackEntry, to: NavBackStackEntry): Float =
+    if (from.destination.route == ThreadPageDestination.route && to.destination.route == UserProfilePageDestination.route) {
+        (to.arguments?.getFloat("authorSwipeProgress") ?: 0f).takeIf { it in 0f..0.9f } ?: 0f
+    } else 0f
+
+private fun isReadingReturn(from: NavBackStackEntry, to: NavBackStackEntry): Boolean =
+    from.destination.route == ThreadPageDestination.route ||
+        from.destination.route == UserProfilePageDestination.route && to.destination.route == ThreadPageDestination.route
 
 @AndroidEntryPoint
 class MainActivityV2 : BaseComposeActivity() {
@@ -474,19 +487,25 @@ class MainActivityV2 : BaseComposeActivity() {
                     val motion = MaterialTheme.motionScheme.fastEffectsSpec<IntOffset>()
                     val transitions = remember(motion, predictiveBack) {
                         RootNavGraphDefaultAnimations(
-                            enterTransition = { slideIntoContainer(SlideDirection.Start, motion) },
-                            exitTransition = { slideOutOfContainer(SlideDirection.Start, motion) },
+                            enterTransition = {
+                                val progress = authorSwipeProgress(initialState, targetState)
+                                if (progress > 0f) authorSwipeEnter(progress) else slideIntoContainer(SlideDirection.Start, motion)
+                            },
+                            exitTransition = {
+                                val progress = authorSwipeProgress(initialState, targetState)
+                                if (progress > 0f) authorSwipeExit(progress) else slideOutOfContainer(SlideDirection.Start, motion)
+                            },
                             // Adjacent pages share the same distance and timing, including when
                             // AndroidX seeks the transition backwards after a cancelled gesture.
                             popEnterTransition = {
-                                if (initialState.destination.route == ThreadPageDestination.route) {
+                                if (isReadingReturn(initialState, targetState)) {
                                     threadReturnEnter()
                                 } else if (predictiveBack.value) {
                                     slideIntoContainer(SlideDirection.End, tween(240, easing = LinearEasing))
                                 } else fadeIn(tween(140, delayMillis = 70))
                             },
                             popExitTransition = {
-                                if (initialState.destination.route == ThreadPageDestination.route) {
+                                if (isReadingReturn(initialState, targetState)) {
                                     threadReturnExit()
                                 } else if (predictiveBack.value) {
                                     slideOutOfContainer(SlideDirection.End, tween(240, easing = LinearEasing))
