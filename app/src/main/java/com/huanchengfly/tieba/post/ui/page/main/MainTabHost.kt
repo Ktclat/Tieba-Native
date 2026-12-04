@@ -72,12 +72,13 @@ internal fun MainTabHost(
     previewId: String? = null,
     previewProgress: () -> Float = { 0f },
 ) {
+    val previewTabId = previewId?.takeUnless { it == selectedId }
     Layout(modifier = modifier.clipToBounds(), content = {
         navigationItems.forEach { item ->
             key(item.id) {
                 val active = item.id == selectedId
                 var visited by remember { mutableStateOf(false) }
-                if (active || visited || item.id == previewId) {
+                if (active || visited || item.id == previewTabId) {
                     if (active) SideEffect { visited = true }
                     val focusManager = LocalFocusManager.current
                     var hasFocus by remember { mutableStateOf(false) }
