@@ -34,6 +34,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.edit
 import androidx.navigation.NavHostController
@@ -99,7 +101,9 @@ class PixelThreadTabsTest {
         assertTrue(compose.onNodeWithTag("thread-tabs-window").fetchSemanticsNode().boundsInRoot.height > metrics.heightPixels * .8f)
         compose.onNodeWithTag("thread-tabs-new").assertIsNotEnabled()
         compose.onNodeWithTag("thread-tabs-close-all").assertIsNotEnabled()
-        compose.onNodeWithTag("thread-tabs-back").performClick()
+        compose.onNodeWithTag("thread-tabs-window").performTouchInput {
+            swipeRight(startX = width * .14f, endX = width * .72f)
+        }
         compose.waitUntil(10_000) { compose.onAllNodes(open).fetchSemanticsNodes().isNotEmpty() }
         button.assertIsDisplayed()
     }

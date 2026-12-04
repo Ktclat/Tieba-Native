@@ -37,7 +37,7 @@ def run(test_apk, output):
     if completed is None or int(completed.group(1)) < 19:
         raise RuntimeError("Android phone review instrumentation failed")
     expected = {"thread-return-preview.png", "thread-author-swipe-preview.png", "forum-group-fullscreen-editor.png", "launcher-classic-selected.png", "discussion-topic.png", "discussion-menu.png", "discussion-actions-hidden.png", "discussion-preview.png", "discussion-expanded.png", "gestures.tsv",
-                "gallery-first.png", "gallery-second.png", "gallery-share.png", "gallery-controls.tsv",
+                "gallery-first.png", "gallery-second.png", "gallery-swipe-back.png", "gallery-share.png", "gallery-controls.tsv",
                 "forum-normal.png", "forum-missing.png", "forum-good.png", "forum-sort.png", "forum-categories.png",
                 "search-empty.png", "search-chinese.png", "navigation-standard.png", "navigation-setting.png",
                 "navigation-floating-home.png", "navigation-floating-explore.png", "navigation-floating-profile.png",
@@ -50,7 +50,8 @@ def run(test_apk, output):
                 "thread-tabs-layout-setting.png", "navigation-destinations-setting.png", "navigation-profile-only.png"}
     expected.update(f"{name}-{stage}.png" for name in
                     ("tab-left-cancel", "tab-right-commit", "page-right-cancel", "page-left-commit",
-                     "predictive-page-left-cancel", "predictive-page-right-commit")
+                     "predictive-page-left-cancel", "predictive-page-right-commit",
+                     "app-settings-back-cancel", "app-settings-back-commit")
                     for stage in ("before", "drag", "settled"))
     missing = expected.difference(files)
     if missing:

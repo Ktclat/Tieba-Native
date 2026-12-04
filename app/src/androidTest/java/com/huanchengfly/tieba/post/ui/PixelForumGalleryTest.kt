@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
@@ -283,6 +284,51 @@ class PixelForumGalleryTest {
         }
     }
 
+    private fun swipeOutOfGallery(width: Int, middle: Int, previousColor: Int) {
+        val startX = width * .14f
+        val endX = width * .62f
+        val downTime = SystemClock.uptimeMillis()
+        fun send(action: Int, x: Float) {
+            val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, x, middle.toFloat(), 0)
+            try {
+                event.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
+                assertTrue(device.injectInputEvent(event, true))
+            } finally {
+                event.recycle()
+            }
+        }
+        send(MotionEvent.ACTION_DOWN, startX)
+        try {
+            repeat(9) { step ->
+                send(MotionEvent.ACTION_MOVE, startX + (endX - startX) * (step + 1) / 9)
+                SystemClock.sleep(16)
+            }
+            val deadline = SystemClock.uptimeMillis() + 4_000
+            var visible = false
+            do {
+                val raw = checkNotNull(device.takeScreenshot())
+                val frame = if (raw.config == Bitmap.Config.HARDWARE) {
+                    raw.copy(Bitmap.Config.ARGB_8888, false).also { raw.recycle() }
+                } else raw
+                try {
+                    val sample = frame.getPixel(frame.width / 10, frame.height * 3 / 4)
+                    visible = abs(Color.red(previousColor) - Color.red(sample)) < 12 &&
+                        abs(Color.green(previousColor) - Color.green(sample)) < 12 &&
+                        abs(Color.blue(previousColor) - Color.blue(sample)) < 12
+                    if (visible) File(directory, "gallery-swipe-back.png").outputStream().use {
+                        assertTrue(frame.compress(Bitmap.CompressFormat.PNG, 100, it))
+                    }
+                } finally {
+                    frame.recycle()
+                }
+                if (!visible) SystemClock.sleep(65)
+            } while (!visible && SystemClock.uptimeMillis() < deadline)
+            assertTrue("The thumbnail screen must be visible behind the shifted gallery", visible)
+        } finally {
+            send(MotionEvent.ACTION_UP, endX)
+        }
+    }
+
     @Test fun openTwoPhotosAndSaveAndShareTheVisibleImage() {
         val sourceActivity = compose.activity
         val first = photo("trail-map")
@@ -291,10 +337,15 @@ class PixelForumGalleryTest {
             val url = Uri.fromFile(file).toString()
             PicItem(file.nameWithoutExtension, index + 1, url, url, false, 0)
         }
+        val sourceBackground = Color.rgb(239, 220, 250)
         installContent {
-            // The thumbnail handles the tap and starts the production, parcelled PhotoViewActivity.
-            NetworkImage(items.first().url, "步道路线图", Modifier.fillMaxWidth().height(180.dp),
-                photoViewData = PhotoViewData(picItems = items), skipNetworkCheck = true)
+            Surface(Modifier.fillMaxSize(), color = androidx.compose.ui.graphics.Color(sourceBackground)) {
+                Box(Modifier.fillMaxSize()) {
+                    // The thumbnail opens the production, parcelled PhotoViewActivity.
+                    NetworkImage(items.first().url, "步道路线图", Modifier.fillMaxWidth().height(180.dp),
+                        photoViewData = PhotoViewData(picItems = items), skipNetworkCheck = true)
+                }
+            }
         }
         compose.onNodeWithContentDescription("步道路线图").performTouchInput { click() }
         awaitForeground(target.packageName, "1 / 2")
@@ -362,7 +413,7 @@ class PixelForumGalleryTest {
                 instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
             }
             awaitForeground(target.packageName, "2 / 2")
-            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            swipeOutOfGallery(x, y, sourceBackground)
             compose.waitUntil(20_000) {
                 compose.runOnUiThread {
                     sourceActivity.lifecycle.currentState == Lifecycle.State.RESUMED && sourceActivity.hasWindowFocus()

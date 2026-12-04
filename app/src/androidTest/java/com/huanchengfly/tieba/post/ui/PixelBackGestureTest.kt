@@ -117,11 +117,12 @@ class PixelBackGestureTest {
         source: String,
         destination: String,
         expectPreview: Boolean = false,
+        insideApp: Boolean = false,
     ) {
         awaitLabel(source)
         SystemClock.sleep(500)
         val before = capture("$name-before")
-        val edge = if (left) 2f else before.width - 3f
+        val edge = if (insideApp) before.width * .14f else if (left) 2f else before.width - 3f
         val direction = if (left) 1f else -1f
         val distance = before.width * 0.39f * direction
         val y = before.height * 0.48f
@@ -143,7 +144,7 @@ class PixelBackGestureTest {
             // In this Pixel API 35 profile the 48dp system arrow is centered 40dp from the
             // active edge and 64dp above the touch. Allow 2dp for its settling and antialiasing.
             val dp = context.resources.displayMetrics.density
-            val arrowCenter = PointF(if (left) 40 * dp else before.width - 40 * dp, y - 64 * dp)
+            val arrowCenter = if (insideApp) null else PointF(if (left) 40 * dp else before.width - 40 * dp, y - 64 * dp)
             val duringChange = changedFraction(before, during, arrowCenter)
             val settled = changedFraction(before, after)
             val metrics = File(context.filesDir, "phone-review/gestures.tsv")
@@ -237,6 +238,11 @@ class PixelBackGestureTest {
             tap("个性化")
             gesture("page-right-cancel", left = false, cancel = true, source = "字体大小", destination = "使用习惯")
             gesture("page-left-commit", left = true, cancel = false, source = "字体大小", destination = "使用习惯")
+            tap("使用习惯")
+            gesture("app-settings-back-cancel", left = true, cancel = true, source = "图片加载设置",
+                destination = "个性化", expectPreview = true, insideApp = true)
+            gesture("app-settings-back-commit", left = true, cancel = false, source = "图片加载设置",
+                destination = "个性化", expectPreview = true, insideApp = true)
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
             awaitLabel("请先登录")
             tap("主题选择")

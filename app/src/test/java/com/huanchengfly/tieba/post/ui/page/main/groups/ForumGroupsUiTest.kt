@@ -3,6 +3,10 @@ package com.huanchengfly.tieba.post.ui.page.main.groups
 import android.app.Application
 import android.view.View
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
@@ -38,11 +42,17 @@ class ForumGroupsUiTest {
             val view = LocalView.current
             SideEffect { host = view }
             TiebaLiteTheme {
-                ForumGroupsScreen(
-                    groups = emptyList(), available = listOf(forum, GroupForum(25, "摄影")),
-                    onSave = { _, name, members -> saved = name to members },
-                    onDelete = {}, onDismiss = {},
-                )
+                var editing by remember { mutableStateOf(false) }
+                if (!editing) {
+                    ForumGroupsScreen(emptyList(), onCreate = { editing = true }, onEdit = {}, onDismiss = {})
+                } else {
+                    ForumGroupEditor(
+                        groups = emptyList(), available = listOf(forum, GroupForum(25, "摄影")), group = null,
+                        onDismiss = { editing = false },
+                        onSave = { name, members -> saved = name to members },
+                        onDelete = null,
+                    )
+                }
             }
         }
         compose.captureReviewImage(host, "forum-group-manager-phone.png")

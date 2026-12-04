@@ -76,6 +76,7 @@ import com.github.panpf.sketch.compose.AsyncImage
 import com.google.accompanist.systemuicontroller.rememberSystemUiController
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.activities.BaseActivity
+import com.huanchengfly.tieba.post.activities.ImageCropActivity
 import com.huanchengfly.tieba.post.arch.collectIn
 import com.huanchengfly.tieba.post.arch.collectPartialAsState
 import com.huanchengfly.tieba.post.toastShort
@@ -176,6 +177,7 @@ class EditProfileActivity : BaseActivity() {
                                 }
                                 )
                                 .getIntent(this@EditProfileActivity)
+                                .setClass(this@EditProfileActivity, ImageCropActivity::class.java)
                             uCropLauncher.launch(intent)
                         }
                     })

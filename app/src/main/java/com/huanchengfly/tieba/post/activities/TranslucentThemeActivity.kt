@@ -121,7 +121,7 @@ class TranslucentThemeActivity : BaseActivity(), View.OnClickListener {
                 val destUri = Uri.fromFile(File(filesDir, "cropped_background.jpg"))
                 val height = App.ScreenInfo.EXACT_SCREEN_HEIGHT.toFloat()
                 val width = App.ScreenInfo.EXACT_SCREEN_WIDTH.toFloat()
-                UCrop.of(sourceFileUri, destUri)
+                val crop = UCrop.of(sourceFileUri, destUri)
                     .withAspectRatio(width / height, 1f)
                     .withOptions(UCrop.Options().apply {
                         setShowCropFrame(true)
@@ -160,7 +160,10 @@ class TranslucentThemeActivity : BaseActivity(), View.OnClickListener {
                         )
                         setCompressionFormat(Bitmap.CompressFormat.JPEG)
                     })
-                    .start(this@TranslucentThemeActivity)
+                    .getIntent(this@TranslucentThemeActivity)
+                    .setClass(this@TranslucentThemeActivity, ImageCropActivity::class.java)
+                @Suppress("DEPRECATION")
+                startActivityForResult(crop, UCrop.REQUEST_CROP)
             } else if (result is LoadResult.Error) {
                 mProgress.visibility = View.GONE
                 toastShort(R.string.text_load_failed)

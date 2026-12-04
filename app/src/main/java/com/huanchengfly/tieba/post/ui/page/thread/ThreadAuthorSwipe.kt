@@ -3,8 +3,6 @@
 package com.huanchengfly.tieba.post.ui.page.thread
 
 import androidx.compose.animation.core.animate
-import androidx.activity.BackEventCompat
-import androidx.activity.OnBackPressedDispatcher
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -50,39 +48,31 @@ internal val ThreadAuthorSwipeKey = booleanPreferencesKey("threadAuthorSwipe")
 
 /**
  * Keep the outside edges for system navigation and let scrollable children handle drags first.
- * A rightward drag translates the post, while a leftward drag reveals the author action.
+ * The author preview handles leftward drags starting inside the right edge.
  */
 @Composable
 internal fun ThreadAuthorSwipeArea(
     authorId: Long?,
     onOpen: (Long, Float) -> Unit,
     modifier: Modifier = Modifier,
-    onBack: (() -> Unit)? = null,
-    confirmBack: Boolean = false,
-    backDispatcher: OnBackPressedDispatcher? = null,
     foreground: Boolean = true,
     authorPreview: (@Composable BoxScope.() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    if (authorId == null && onBack == null) {
+    if (authorId == null) {
         Box(modifier, content = content)
         return
     }
 
     var progress by remember { mutableFloatStateOf(0f) }
     var openingAuthor by remember { mutableStateOf(false) }
-    var backOffset by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
     val coordinates = remember { SwipeCoordinates() }
-    val dispatcher = backDispatcher.takeUnless { confirmBack }
     val showAuthor by remember { derivedStateOf { progress > 0f } }
     val open by rememberUpdatedState(onOpen)
-    val back by rememberUpdatedState(onBack)
-    val needsConfirmation by rememberUpdatedState(confirmBack)
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val systemGestures = WindowInsets.systemGestures
-    val leftInset = maxOf(with(density) { 24.dp.toPx() }, systemGestures.getLeft(density, layoutDirection).toFloat())
     val rightInset = maxOf(with(density) { 24.dp.toPx() }, systemGestures.getRight(density, layoutDirection).toFloat())
     val motion = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
     LaunchedEffect(foreground) {
@@ -103,86 +93,53 @@ internal fun ThreadAuthorSwipeArea(
         if (progress > 0f) animate(progress, 0f, animationSpec = motion) { value, _ ->
             progress = value.coerceIn(0f, 1f)
         }
-        if (backOffset > 0f) animate(backOffset, 0f, animationSpec = motion) { value, _ ->
-            backOffset = value.coerceAtLeast(0f)
-        }
     }
 
     val gestures = Modifier.clipToBounds()
         .onGloballyPositioned { coordinates.value = it }
-        .pointerInput(authorId, onBack != null, dispatcher, foreground, authorPreview != null, leftInset, rightInset) {
+        .pointerInput(authorId, foreground, authorPreview != null, rightInset) {
             val authorThreshold = 64.dp.toPx()
-            val backThreshold = 88.dp.toPx()
             val slop = viewConfiguration.touchSlop
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 if (!foreground || openingAuthor) return@awaitEachGesture
-                val start = down.position.x
-                val fromLeft = back != null && start in leftInset..(size.width * .45f)
-                val fromRight = authorId != null && start in (size.width * .55f)..(size.width - rightInset)
-                if (!fromLeft && !fromRight) return@awaitEachGesture
-                val threshold = if (fromLeft) backThreshold else authorThreshold
+                if (down.position.x !in (size.width * .55f)..(size.width - rightInset)) return@awaitEachGesture
                 val downInRoot = coordinates.inRoot(down.position)
-                // Dispatch to the same NavHost used by Android's back gesture so its previous
-                // entry is already composed and seeking when the drag reveals it.
-                val predictive = dispatcher?.takeIf { fromLeft && it.hasEnabledCallbacks() }
                 var captured = false
-                var committed = false
                 try {
                     while (true) {
                         val change = awaitPointerEvent().changes.singleOrNull()?.takeIf { it.id == down.id } ?: break
                         if (change.isConsumed) break
                         val location = coordinates.inRoot(change.position)
-                        val delta = (location.x - downInRoot.x) * if (fromLeft) 1f else -1f
+                        val delta = downInRoot.x - location.x
                         val vertical = abs(location.y - downInRoot.y)
                         if (!captured && (delta < -slop || vertical > slop && vertical >= delta)) break
                         if (!change.pressed) {
-                            if (captured && delta >= threshold && delta >= vertical * 1.25f) {
+                            if (captured && delta >= authorThreshold && delta >= vertical * 1.25f) {
                                 change.consume()
-                                committed = true
-                                when {
-                                    predictive != null -> predictive.onBackPressed()
-                                    fromLeft -> back?.invoke()
-                                    authorId != null -> {
-                                        openingAuthor = authorPreview != null
-                                        open(authorId, progress.takeIf { openingAuthor } ?: 0f)
-                                    }
-                                }
+                                openingAuthor = authorPreview != null
+                                open(authorId, progress.takeIf { openingAuthor } ?: 0f)
                             }
                             break
                         }
                         if (!captured && delta > slop && delta > vertical * 1.25f) {
                             captured = true
                             dragging = true
-                            predictive?.dispatchOnBackStarted(BackEventCompat(
-                                downInRoot.x, downInRoot.y, 0f, BackEventCompat.EDGE_LEFT,
-                            ))
                         }
                         if (captured) {
-                            when {
-                                predictive != null -> predictive.dispatchOnBackProgressed(BackEventCompat(
-                                    location.x, location.y, (delta / size.width).coerceIn(0f, .95f),
-                                    BackEventCompat.EDGE_LEFT,
-                                ))
-                                fromLeft && !needsConfirmation -> backOffset = delta.coerceIn(0f, size.width * .25f)
-                                fromLeft -> Unit
-                                authorPreview != null -> progress = (delta / size.width).coerceIn(0f, .9f)
-                                else -> progress = (delta / threshold).coerceIn(0f, 1f)
-                            }
+                            progress = if (authorPreview != null) (delta / size.width).coerceIn(0f, .9f)
+                                else (delta / authorThreshold).coerceIn(0f, 1f)
                             change.consume()
                         }
                     }
                 } finally {
-                    if (captured) {
-                        if (!committed) predictive?.dispatchOnBackCancelled()
-                        dragging = false
-                    }
+                    if (captured) dragging = false
                 }
             }
         }
     Box(modifier.then(gestures)) {
         Box(Modifier.fillMaxSize().graphicsLayer {
-            translationX = backOffset - progress * if (authorPreview != null) size.width else 32.dp.toPx()
+            translationX = -progress * if (authorPreview != null) size.width else 32.dp.toPx()
         }, content = content)
         if (showAuthor && authorPreview != null) {
             Box(Modifier.matchParentSize().clearAndSetSemantics {}.graphicsLayer {

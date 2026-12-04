@@ -265,7 +265,8 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
-            android:name="com.yalantis.ucrop.UCropActivity"
+            android:name=".activities.ImageCropActivity"
+            android:exported="false"
             android:screenOrientation="portrait"
             android:theme="@style/Theme.Material3Expressive.DayNight.NoActionBar" />
 

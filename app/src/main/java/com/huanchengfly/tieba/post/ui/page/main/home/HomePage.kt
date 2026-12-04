@@ -78,13 +78,11 @@ import com.huanchengfly.tieba.post.utils.ForumSignStatus
 import com.huanchengfly.tieba.post.ui.models.rememberVisibleItems
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumPageDestination
+import com.huanchengfly.tieba.post.ui.page.destinations.ManageForumGroupsPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.LoginPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.SearchPageDestination
 import com.huanchengfly.tieba.post.ui.page.main.groups.ForumGroupSelector
 import com.huanchengfly.tieba.post.ui.page.main.groups.ForumGroups
-import com.huanchengfly.tieba.post.ui.page.main.groups.GroupForum
-import com.huanchengfly.tieba.post.ui.page.main.groups.ManageForumGroups
-import com.huanchengfly.tieba.post.toastShort
 import com.huanchengfly.tieba.post.ui.page.thread.tabs.ThreadTabsButton
 import com.huanchengfly.tieba.post.ui.widgets.compose.ActionItem
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
@@ -105,7 +103,6 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.rememberMenuState
 import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
 import com.huanchengfly.tieba.post.utils.TiebaUtil
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private val ListSingleKey = booleanPreferencesKey("listSingle")
@@ -277,7 +274,6 @@ fun HomePage(
     val isEmpty = forums.isEmpty()
     val groups = ForumGroups.observe(accountId)
     var selectedGroupId by rememberSaveable(accountId) { mutableStateOf<String?>(null) }
-    var manageGroups by rememberSaveable(accountId) { mutableStateOf(false) }
     val selectedGroup = groups.firstOrNull { it.id == selectedGroupId }
     val groupForumIds = remember(selectedGroup) { selectedGroup?.forums?.map { it.id }?.toSet() }
     val displayedForums = remember(forums, groupForumIds) {
@@ -293,35 +289,6 @@ fun HomePage(
     val listSingle by preferences.collectPreferenceAsState(ListSingleKey, defaultValue = false)
     val isError = error != null
     val gridCells = remember(listSingle) { if (listSingle) GridCells.Fixed(1) else GridCells.Adaptive(180.dp) }
-    if (accountId != null && manageGroups) {
-        val available = remember(forums) {
-            forums.mapNotNull { item ->
-                item.forumId.toLongOrNull()?.takeIf { it > 0L }?.let { GroupForum(it, item.forumName) }
-            }
-        }
-        fun editGroups(write: suspend () -> Unit) {
-            scope.launch {
-                try {
-                    write()
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    context.toastShort(R.string.forum_group_save_failed)
-                }
-            }
-        }
-        ManageForumGroups(
-            groups = groups, available = available,
-            onSave = { id, name, members ->
-                editGroups { ForumGroups.save(context, accountId, id, name, members) }
-            },
-            onDelete = { id ->
-                editGroups { ForumGroups.delete(context, accountId, id) }
-            },
-            onDismiss = { manageGroups = false },
-        )
-    }
-
     val active = LocalShouldLoad.current
     val signProgress by ForumSignStatus.progress.collectAsStateWithLifecycle()
     var showSignProgress by rememberSaveable(accountId) { mutableStateOf(false) }
@@ -418,7 +385,7 @@ fun HomePage(
                         ActionItem(
                             icon = ImageVector.vectorResource(R.drawable.ms_dashboard_customize),
                             contentDescription = stringResource(R.string.forum_groups_manage),
-                        ) { manageGroups = true }
+                        ) { navigator.navigate(ManageForumGroupsPageDestination) }
                     }
                     ThreadTabsButton(navigator)
                 }

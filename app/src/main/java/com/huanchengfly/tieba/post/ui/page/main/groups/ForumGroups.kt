@@ -6,9 +6,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import com.huanchengfly.tieba.post.collectPreferenceAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.huanchengfly.tieba.post.dataStore
 import java.util.UUID
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -32,12 +33,17 @@ internal object ForumGroups {
         runCatching { Json.decodeFromString<List<ForumGroup>>(value) }.getOrDefault(emptyList())
 
     @Composable
-    fun observe(accountId: String?): List<ForumGroup> {
-        if (accountId == null) return emptyList()
+    fun observe(accountId: String?): List<ForumGroup> =
+        if (accountId == null) emptyList() else observeLoaded(accountId).orEmpty()
+
+    @Composable
+    fun observeLoaded(accountId: String): List<ForumGroup>? {
         val store = LocalContext.current.dataStore
-        val key = remember(accountId) { preference(accountId) }
-        val value = store.collectPreferenceAsState(key, "[]").value
-        return remember(accountId, value) { decode(value) }
+        val groups = remember(store, accountId) {
+            val key = preference(accountId)
+            store.data.map { decode(it[key].orEmpty()) }
+        }
+        return groups.collectAsStateWithLifecycle(initialValue = null).value
     }
 
     private suspend fun update(

@@ -647,4 +647,5 @@
     <string name="forum_group_name_taken">已有同名吧组</string>
     <string name="forum_group_selected_count">已选 %1$d 个吧</string>
     <string name="user_profile_page">用户主页</string>
+    <string name="forum_group_missing">这个吧组已被删除</string>
 </resources>

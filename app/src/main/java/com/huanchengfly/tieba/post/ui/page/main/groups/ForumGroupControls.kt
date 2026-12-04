@@ -5,7 +5,6 @@
 
 package com.huanchengfly.tieba.post.ui.page.main.groups
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,8 +53,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
 
@@ -94,59 +91,12 @@ private fun GroupChip(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun ManageForumGroups(
-    groups: List<ForumGroup>,
-    available: List<GroupForum>,
-    onSave: (String?, String, List<GroupForum>) -> Unit,
-    onDelete: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-            dismissOnClickOutside = false,
-        ),
-    ) {
-        ForumGroupsScreen(groups, available, onSave, onDelete, onDismiss)
-    }
-}
-
-@Composable
 internal fun ForumGroupsScreen(
     groups: List<ForumGroup>,
-    available: List<GroupForum>,
-    onSave: (String?, String, List<GroupForum>) -> Unit,
-    onDelete: (String) -> Unit,
+    onCreate: () -> Unit,
+    onEdit: (ForumGroup) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
-    var creating by rememberSaveable { mutableStateOf(false) }
-    val editing = groups.firstOrNull { it.id == editingId }
-    fun closeEditor() {
-        creating = false
-        editingId = null
-    }
-    if (creating || editing != null) {
-        BackHandler { closeEditor() }
-        ForumGroupEditor(
-            groups, available, editing,
-            onDismiss = ::closeEditor,
-            onSave = { name, forums ->
-                onSave(editing?.id, name, forums)
-                closeEditor()
-            },
-            onDelete = editing?.let { group ->
-                {
-                    onDelete(group.id)
-                    closeEditor()
-                }
-            },
-        )
-        return
-    }
-
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
@@ -158,7 +108,7 @@ internal fun ForumGroupsScreen(
         floatingActionButton = {
             val createLabel = stringResource(R.string.forum_group_new)
             ExtendedFloatingActionButton(
-                onClick = { creating = true },
+                onClick = onCreate,
                 icon = { Icon(ImageVector.vectorResource(R.drawable.ms_add), null) },
                 text = { Text(createLabel) },
                 modifier = Modifier.semantics { contentDescription = createLabel },
@@ -176,7 +126,7 @@ internal fun ForumGroupsScreen(
                 }
                 items(groups, key = { it.id }) { group ->
                     ListItem(
-                        modifier = Modifier.clickable { editingId = group.id },
+                        modifier = Modifier.clickable { onEdit(group) },
                         headlineContent = { Text(group.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         supportingContent = { Text(stringResource(R.string.forum_group_count, group.forums.size)) },
                         trailingContent = { Icon(ImageVector.vectorResource(R.drawable.ms_chevron_right), null) },
@@ -188,13 +138,16 @@ internal fun ForumGroupsScreen(
 }
 
 @Composable
-private fun ForumGroupEditor(
+internal fun ForumGroupEditor(
     groups: List<ForumGroup>,
     available: List<GroupForum>,
     group: ForumGroup?,
     onDismiss: () -> Unit,
     onSave: (String, List<GroupForum>) -> Unit,
     onDelete: (() -> Unit)?,
+    loading: Boolean = false,
+    onRetry: (() -> Unit)? = null,
+    saving: Boolean = false,
 ) {
     var name by rememberSaveable(group?.id) { mutableStateOf(group?.name.orEmpty()) }
     var query by rememberSaveable(group?.id) { mutableStateOf("") }
@@ -232,7 +185,7 @@ private fun ForumGroupEditor(
                 actions = {
                     Button(
                         onClick = { onSave(name, choices.filter { it.id in selection }) },
-                        enabled = valid,
+                        enabled = valid && !saving,
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.padding(end = 8.dp),
                     ) { Text(stringResource(R.string.forum_group_save)) }
@@ -271,7 +224,13 @@ private fun ForumGroupEditor(
                 }
                 HorizontalDivider()
                 LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-                    if (visible.isEmpty()) item {
+                    if (loading) item {
+                        androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                    } else if (onRetry != null) item {
+                        TextButton(onClick = onRetry, modifier = Modifier.padding(horizontal = 8.dp)) {
+                            Text(stringResource(R.string.button_retry))
+                        }
+                    } else if (visible.isEmpty()) item {
                         Text(stringResource(R.string.forum_group_no_matches), Modifier.padding(16.dp))
                     }
                     items(visible, key = { it.id }) { forum ->

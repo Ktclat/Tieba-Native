@@ -14,6 +14,7 @@ import android.util.DisplayMetrics
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import android.view.MotionEvent
 import android.view.ViewGroup
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.ImageView
@@ -58,6 +59,13 @@ abstract class BaseActivity : AppCompatActivity(), ExtraRefreshable, CoroutineSc
     private var statusBarTinted = false
 
     val appPreferences: AppPreferencesUtils by lazy { AppPreferencesUtils.getInstance(this) }
+
+    protected open val useActivitySwipeBack = true
+    private val swipeBack by lazy { ActivitySwipeBack(this) }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean =
+        if (useActivitySwipeBack) swipeBack.dispatch(event) { super.dispatchTouchEvent(it) }
+        else super.dispatchTouchEvent(event)
 
     override fun onPause() {
         super.onPause()

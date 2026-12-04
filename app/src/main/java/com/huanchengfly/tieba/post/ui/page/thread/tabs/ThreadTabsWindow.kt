@@ -61,6 +61,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.huanchengfly.tieba.post.R
+import com.huanchengfly.tieba.post.ui.common.SwipeBackDialogContent
 import com.huanchengfly.tieba.post.collectPreferenceAsState
 import com.huanchengfly.tieba.post.dataStore
 import com.huanchengfly.tieba.post.ui.common.LocalContentBlockRules
@@ -165,86 +166,88 @@ private fun ThreadTabsWindow(
                 }
             }
         }
-        Surface(
-            modifier = Modifier.fillMaxSize().testTag("thread-tabs-window"),
-            color = MaterialTheme.colorScheme.surface,
-        ) {
-            Column(Modifier.safeDrawingPadding()) {
-                TopAppBar(
-                    title = { Text(stringResource(R.string.thread_tabs_title)) },
-                    navigationIcon = {
-                        IconButton(
-                            onClick = onDismiss,
-                            shapes = IconButtonDefaults.shapes(),
-                            modifier = Modifier.testTag("thread-tabs-back"),
+        SwipeBackDialogContent(onDismiss = onDismiss) {
+            Surface(
+                modifier = Modifier.fillMaxSize().testTag("thread-tabs-window"),
+                color = MaterialTheme.colorScheme.surface,
+            ) {
+                Column(Modifier.safeDrawingPadding()) {
+                    TopAppBar(
+                        title = { Text(stringResource(R.string.thread_tabs_title)) },
+                        navigationIcon = {
+                            IconButton(
+                                onClick = onDismiss,
+                                shapes = IconButtonDefaults.shapes(),
+                                modifier = Modifier.testTag("thread-tabs-back"),
+                            ) {
+                                Icon(ImageVector.vectorResource(R.drawable.ms_arrow_back), stringResource(R.string.button_back))
+                            }
+                        },
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        FilledTonalButton(
+                            onClick = onSave,
+                            enabled = ready && canSave,
+                            shapes = ButtonDefaults.shapes(),
+                            modifier = Modifier.testTag("thread-tabs-new"),
                         ) {
-                            Icon(ImageVector.vectorResource(R.drawable.ms_arrow_back), stringResource(R.string.button_back))
+                            Icon(ImageVector.vectorResource(R.drawable.ms_add), null, Modifier.size(18.dp))
+                            Text(stringResource(R.string.thread_tabs_new), Modifier.padding(start = 6.dp))
                         }
-                    },
-                    windowInsets = WindowInsets(0, 0, 0, 0),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    FilledTonalButton(
-                        onClick = onSave,
-                        enabled = ready && canSave,
-                        shapes = ButtonDefaults.shapes(),
-                        modifier = Modifier.testTag("thread-tabs-new"),
-                    ) {
-                        Icon(ImageVector.vectorResource(R.drawable.ms_add), null, Modifier.size(18.dp))
-                        Text(stringResource(R.string.thread_tabs_new), Modifier.padding(start = 6.dp))
+                        OutlinedButton(
+                            onClick = { confirmingCloseAll = true },
+                            enabled = ready && canCloseAll,
+                            shapes = ButtonDefaults.shapes(),
+                            modifier = Modifier.testTag("thread-tabs-close-all"),
+                        ) {
+                            Icon(ImageVector.vectorResource(R.drawable.ms_delete), null, Modifier.size(18.dp))
+                            Text(stringResource(R.string.thread_tabs_close_all), Modifier.padding(start = 6.dp))
+                        }
                     }
-                    OutlinedButton(
-                        onClick = { confirmingCloseAll = true },
-                        enabled = ready && canCloseAll,
-                        shapes = ButtonDefaults.shapes(),
-                        modifier = Modifier.testTag("thread-tabs-close-all"),
-                    ) {
-                        Icon(ImageVector.vectorResource(R.drawable.ms_delete), null, Modifier.size(18.dp))
-                        Text(stringResource(R.string.thread_tabs_close_all), Modifier.padding(start = 6.dp))
-                    }
-                }
-                when {
-                    !ready || layout == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        LoadingIndicator()
-                    }
-                    entries.isEmpty() -> Column(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
-                    ) {
-                        Icon(
-                            ImageVector.vectorResource(R.drawable.ms_bookmark), null, Modifier.size(32.dp),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                        Text(
-                            stringResource(if (canCloseAll) R.string.thread_tabs_filtered else R.string.thread_tabs_empty),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Text(
-                            stringResource(if (canCloseAll) R.string.thread_tabs_filtered_hint else R.string.thread_tabs_empty_hint),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                    else -> LazyVerticalGrid(
-                        columns = if (stacked) GridCells.Fixed(1) else GridCells.Adaptive(148.dp),
-                        modifier = Modifier.fillMaxSize().testTag(if (stacked) "thread-tabs-stack" else "thread-tabs-grid"),
-                        contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(if (stacked) (-10).dp else 10.dp),
-                    ) {
-                        items(entries, key = { it.threadId }) { tab ->
-                            ThreadTabCard(
-                                tab = tab,
-                                active = tab.threadId == currentThreadId,
-                                stacked = stacked,
-                                onClick = { onSelect(tab) },
-                                onClose = { onClose(tab.threadId) },
+                    when {
+                        !ready || layout == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            LoadingIndicator()
+                        }
+                        entries.isEmpty() -> Column(
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                        ) {
+                            Icon(
+                                ImageVector.vectorResource(R.drawable.ms_bookmark), null, Modifier.size(32.dp),
+                                tint = MaterialTheme.colorScheme.primary,
                             )
+                            Text(
+                                stringResource(if (canCloseAll) R.string.thread_tabs_filtered else R.string.thread_tabs_empty),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text(
+                                stringResource(if (canCloseAll) R.string.thread_tabs_filtered_hint else R.string.thread_tabs_empty_hint),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                        else -> LazyVerticalGrid(
+                            columns = if (stacked) GridCells.Fixed(1) else GridCells.Adaptive(148.dp),
+                            modifier = Modifier.fillMaxSize().testTag(if (stacked) "thread-tabs-stack" else "thread-tabs-grid"),
+                            contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (stacked) (-10).dp else 10.dp),
+                        ) {
+                            items(entries, key = { it.threadId }) { tab ->
+                                ThreadTabCard(
+                                    tab = tab,
+                                    active = tab.threadId == currentThreadId,
+                                    stacked = stacked,
+                                    onClick = { onSelect(tab) },
+                                    onClose = { onClose(tab.threadId) },
+                                )
+                            }
                         }
                     }
                 }

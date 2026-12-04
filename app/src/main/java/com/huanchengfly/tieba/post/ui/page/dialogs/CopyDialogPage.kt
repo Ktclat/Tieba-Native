@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.huanchengfly.tieba.post.R
+import com.huanchengfly.tieba.post.ui.common.SwipeBackDialogContent
 import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
 import com.huanchengfly.tieba.post.utils.TiebaUtil
 import com.ramcosta.composedestinations.annotation.Destination
@@ -55,21 +56,23 @@ fun CopyTextDialogPage(
 ) {
     val context = LocalContext.current
 
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .fillMaxSize()
-            .background(color = MaterialTheme.colorScheme.surface)
-    ) {
-        CopyTextPageContent(
-            text = text,
-            onCopy = {
-                TiebaUtil.copyText(context, it)
-            },
-            onCancel = {
-                navigator.navigateUp()
-            }
-        )
+    SwipeBackDialogContent(onDismiss = { navigator.navigateUp() }) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .background(color = MaterialTheme.colorScheme.surface)
+        ) {
+            CopyTextPageContent(
+                text = text,
+                onCopy = {
+                    TiebaUtil.copyText(context, it)
+                },
+                onCancel = {
+                    navigator.navigateUp()
+                }
+            )
+        }
     }
 }
 

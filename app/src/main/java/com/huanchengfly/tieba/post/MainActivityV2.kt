@@ -10,10 +10,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,8 +67,9 @@ import com.huanchengfly.tieba.post.ui.common.PredictiveBackKey
 import com.huanchengfly.tieba.post.ui.common.ProvideBackDispatcher
 import com.huanchengfly.tieba.post.ui.common.authorSwipeEnter
 import com.huanchengfly.tieba.post.ui.common.authorSwipeExit
-import com.huanchengfly.tieba.post.ui.common.threadReturnEnter
-import com.huanchengfly.tieba.post.ui.common.threadReturnExit
+import com.huanchengfly.tieba.post.ui.common.SwipeBackHost
+import com.huanchengfly.tieba.post.ui.common.pageBackEnter
+import com.huanchengfly.tieba.post.ui.common.pageBackExit
 import com.huanchengfly.tieba.post.utils.LocalBlockRuleStore
 import com.huanchengfly.tieba.post.ui.common.theme.compose.LocalAppThemeName
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
@@ -146,12 +143,10 @@ private fun authorSwipeProgress(from: NavBackStackEntry, to: NavBackStackEntry):
         (to.arguments?.getFloat("authorSwipeProgress") ?: 0f).takeIf { it in 0f..0.9f } ?: 0f
     } else 0f
 
-private fun isReadingReturn(from: NavBackStackEntry, to: NavBackStackEntry): Boolean =
-    from.destination.route == ThreadPageDestination.route ||
-        from.destination.route == UserProfilePageDestination.route && to.destination.route == ThreadPageDestination.route
-
 @AndroidEntryPoint
 class MainActivityV2 : BaseComposeActivity() {
+    override val useActivitySwipeBack = false
+
     private val handler = Handler(Looper.getMainLooper())
     private val newMessageReceiver: BroadcastReceiver = NewMessageReceiver()
     private var messageReceiverRegistered = false
@@ -485,7 +480,7 @@ class MainActivityV2 : BaseComposeActivity() {
                 ) {
                     val predictiveBack = dataStore.collectPreferenceAsState(PredictiveBackKey, false)
                     val motion = MaterialTheme.motionScheme.fastEffectsSpec<IntOffset>()
-                    val transitions = remember(motion, predictiveBack) {
+                    val transitions = remember(motion) {
                         RootNavGraphDefaultAnimations(
                             enterTransition = {
                                 val progress = authorSwipeProgress(initialState, targetState)
@@ -495,30 +490,18 @@ class MainActivityV2 : BaseComposeActivity() {
                                 val progress = authorSwipeProgress(initialState, targetState)
                                 if (progress > 0f) authorSwipeExit(progress) else slideOutOfContainer(SlideDirection.Start, motion)
                             },
-                            // Adjacent pages share the same distance and timing, including when
-                            // AndroidX seeks the transition backwards after a cancelled gesture.
-                            popEnterTransition = {
-                                if (isReadingReturn(initialState, targetState)) {
-                                    threadReturnEnter()
-                                } else if (predictiveBack.value) {
-                                    slideIntoContainer(SlideDirection.End, tween(240, easing = LinearEasing))
-                                } else fadeIn(tween(140, delayMillis = 70))
-                            },
-                            popExitTransition = {
-                                if (isReadingReturn(initialState, targetState)) {
-                                    threadReturnExit()
-                                } else if (predictiveBack.value) {
-                                    slideOutOfContainer(SlideDirection.End, tween(240, easing = LinearEasing))
-                                } else fadeOut(tween(70))
-                            },
+                            popEnterTransition = { pageBackEnter() },
+                            popExitTransition = { pageBackExit() },
                         )
                     }
                     ProvideBackDispatcher(predictiveBack.value) {
-                        DestinationsNavHost(
-                            navController = navController,
-                            navGraph = NavGraphs.root,
-                            engine = rememberNavHostEngine(rootDefaultAnimations = transitions),
-                        )
+                        SwipeBackHost(wideTouchArea = currentDestination?.baseRoute == ThreadPageDestination.baseRoute) {
+                            DestinationsNavHost(
+                                navController = navController,
+                                navGraph = NavGraphs.root,
+                                engine = rememberNavHostEngine(rootDefaultAnimations = transitions),
+                            )
+                        }
                     }
                 }
 

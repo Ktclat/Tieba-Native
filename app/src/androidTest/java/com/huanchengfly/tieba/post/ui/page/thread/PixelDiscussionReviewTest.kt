@@ -3,7 +3,7 @@ package com.huanchengfly.tieba.post.ui.page.thread
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
-import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -56,6 +56,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavType
+import androidx.navigation.NavHostController
 import androidx.navigation.navArgument
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -74,14 +75,16 @@ import com.huanchengfly.tieba.post.ui.common.PicContentRender
 import com.huanchengfly.tieba.post.ui.common.ProvideBackDispatcher
 import com.huanchengfly.tieba.post.ui.common.authorSwipeEnter
 import com.huanchengfly.tieba.post.ui.common.authorSwipeExit
-import com.huanchengfly.tieba.post.ui.common.threadReturnEnter
-import com.huanchengfly.tieba.post.ui.common.threadReturnExit
+import com.huanchengfly.tieba.post.ui.common.SwipeBackHost
+import com.huanchengfly.tieba.post.ui.common.pageBackEnter
+import com.huanchengfly.tieba.post.ui.common.pageBackExit
 import com.huanchengfly.tieba.post.ui.common.theme.compose.TiebaLiteTheme
 import com.huanchengfly.tieba.post.ui.common.windowsizeclass.calculateWindowSizeClass
 import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
 import com.huanchengfly.tieba.post.ui.page.main.groups.ForumGroup
 import com.huanchengfly.tieba.post.ui.page.main.groups.GroupForum
-import com.huanchengfly.tieba.post.ui.page.main.groups.ManageForumGroups
+import com.huanchengfly.tieba.post.ui.page.main.groups.ForumGroupEditor
+import com.huanchengfly.tieba.post.ui.page.main.groups.ForumGroupsScreen
 import com.huanchengfly.tieba.post.ui.page.user.UserProfileSwipePreview
 import com.huanchengfly.tieba.post.ui.page.subposts.SubPostItem
 import com.huanchengfly.tieba.post.ui.page.subposts.SubPostItemData
@@ -116,36 +119,28 @@ class PixelDiscussionReviewTest {
         return PicContentRender(Uri.fromFile(file).toString(), "", false, 0, 720, 284, name)
     }
 
-    @Test fun swipeRightTranslatesThreadAndCommitsOnlyPastThreshold() {
+    @Test fun swipeRightUsesThePageBackHandlerOnlyPastThreshold() {
         var exits = 0
         val activity = compose.activity
         compose.runOnUiThread {
             activity.setContent {
                 TiebaLiteTheme {
-                    ThreadAuthorSwipeArea(
-                        authorId = null,
-                        onOpen = { _, _ -> },
-                        onBack = { exits++ },
-                        modifier = Modifier.fillMaxSize().testTag("thread-swipe-area"),
-                    ) {
-                        Box(Modifier.fillMaxSize().testTag("thread-swipe-content"))
+                    SwipeBackHost(Modifier.testTag("nested-back-handler"), wideTouchArea = true) {
+                        BackHandler { exits++ }
+                        Box(Modifier.fillMaxSize())
                     }
                 }
             }
         }
-        val swipe = compose.onNodeWithTag("thread-swipe-area")
-        val content = compose.onNodeWithTag("thread-swipe-content")
-        val initial = content.fetchSemanticsNode().boundsInRoot.left
-        swipe.performTouchInput {
-            down(Offset(width * 0.23f, height * 0.5f))
-            moveTo(Offset(width * 0.55f, height * 0.5f))
+        val viewport = compose.onNodeWithTag("nested-back-handler")
+        viewport.performTouchInput {
+            down(Offset(width * .23f, height * .5f))
+            moveTo(Offset(width * .65f, height * .5f))
+            cancel()
         }
-        assertTrue(content.fetchSemanticsNode().boundsInRoot.left > initial)
-        swipe.performTouchInput { cancel() }
-        assertTrue(abs(content.fetchSemanticsNode().boundsInRoot.left - initial) < 1f)
-        swipe.performTouchInput { swipeRight(startX = width * 0.23f, endX = width * 0.30f) }
+        viewport.performTouchInput { swipeRight(startX = width * .23f, endX = width * .30f) }
         compose.runOnIdle { assertTrue(exits == 0) }
-        swipe.performTouchInput { swipeRight(startX = width * 0.23f, endX = width * 0.75f) }
+        viewport.performTouchInput { swipeRight(startX = width * .23f, endX = width * .75f) }
         compose.runOnIdle { assertTrue(exits == 1) }
     }
 
@@ -156,26 +151,21 @@ class PixelDiscussionReviewTest {
                 TiebaLiteTheme {
                     ProvideBackDispatcher(predictive = false) {
                         val nav = rememberNavController()
-                        val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
-                        NavHost(
-                            nav, startDestination = "feed",
-                            modifier = Modifier.fillMaxSize().testTag("return-viewport"),
-                            enterTransition = { EnterTransition.None },
-                            exitTransition = { ExitTransition.None },
-                            popEnterTransition = { threadReturnEnter() },
-                            popExitTransition = { threadReturnExit() },
-                        ) {
-                            composable("feed") {
-                                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primaryContainer)
-                                    .testTag("previous-feed")) {
-                                    Button(onClick = { nav.navigate("post") }) { Text("打开帖子") }
+                        SwipeBackHost(Modifier.testTag("return-viewport")) {
+                            NavHost(
+                                nav, startDestination = "feed",
+                                enterTransition = { EnterTransition.None },
+                                exitTransition = { ExitTransition.None },
+                                popEnterTransition = { pageBackEnter() },
+                                popExitTransition = { pageBackExit() },
+                            ) {
+                                composable("feed") {
+                                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primaryContainer)
+                                        .testTag("previous-feed")) {
+                                        Button(onClick = { nav.navigate("post") }) { Text("打开帖子") }
+                                    }
                                 }
-                            }
-                            composable("post") {
-                                ThreadAuthorSwipeArea(
-                                    authorId = null, onOpen = { _, _ -> }, onBack = { nav.navigateUp() },
-                                    backDispatcher = dispatcher,
-                                ) {
+                                composable("post") {
                                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
                                         .testTag("current-post"))
                                 }
@@ -192,8 +182,10 @@ class PixelDiscussionReviewTest {
         val previous = compose.onNodeWithTag("previous-feed")
         val atRest = post.fetchSemanticsNode().boundsInRoot.left
         previous.assertDoesNotExist()
+        viewport.performTouchInput { swipeRight(startX = width * .4f, endX = width * .8f) }
+        post.assertIsDisplayed()
         viewport.performTouchInput {
-            down(Offset(width * 0.22f, height * 0.54f))
+            down(Offset(width * 0.14f, height * 0.54f))
             moveTo(Offset(width * 0.57f, height * 0.54f))
         }
         previous.assertIsDisplayed()
@@ -204,7 +196,7 @@ class PixelDiscussionReviewTest {
         viewport.performTouchInput { cancel() }
         previous.assertDoesNotExist()
         assertTrue(abs(post.fetchSemanticsNode().boundsInRoot.left - atRest) < 1f)
-        viewport.performTouchInput { swipeRight(startX = width * 0.23f, endX = width * 0.75f) }
+        viewport.performTouchInput { swipeRight(startX = width * 0.14f, endX = width * 0.75f) }
         previous.assertIsDisplayed()
         post.assertDoesNotExist()
     }
@@ -281,15 +273,11 @@ class PixelDiscussionReviewTest {
             activity.setContent {
                 TiebaLiteTheme {
                     var groups by remember { mutableStateOf(emptyList<ForumGroup>()) }
-                    ManageForumGroups(
-                        groups = groups, available = listOf(androidForum, GroupForum(25, "摄影")),
-                        onSave = { _, name, forums ->
-                            val group = ForumGroup("device-group", name, forums)
-                            saved = group
-                            groups = listOf(group)
-                        },
-                        onDelete = {}, onDismiss = {},
-                    )
+                    val nav = rememberNavController()
+                    GroupNavigationFixture(nav, groups, androidForum) { group ->
+                        saved = group
+                        groups = listOf(group)
+                    }
                 }
             }
         }
@@ -303,6 +291,34 @@ class PixelDiscussionReviewTest {
         compose.onNodeWithText("保存").performClick()
         compose.onNodeWithText("数码").assertIsDisplayed()
         compose.runOnIdle { assertTrue(saved?.forums == listOf(androidForum)) }
+    }
+
+    @Composable
+    private fun GroupNavigationFixture(
+        nav: NavHostController,
+        groups: List<ForumGroup>,
+        androidForum: GroupForum,
+        onSave: (ForumGroup) -> Unit,
+    ) {
+        SwipeBackHost {
+            NavHost(nav, startDestination = "groups",
+                popEnterTransition = { pageBackEnter() }, popExitTransition = { pageBackExit() }) {
+                composable("groups") {
+                    ForumGroupsScreen(groups, onCreate = { nav.navigate("group-editor") }, onEdit = {}, onDismiss = {})
+                }
+                composable("group-editor") {
+                    ForumGroupEditor(
+                        groups, listOf(androidForum, GroupForum(25, "摄影")), group = null,
+                        onDismiss = { nav.navigateUp() },
+                        onSave = { name, forums ->
+                            onSave(ForumGroup("device-group", name, forums))
+                            nav.navigateUp()
+                        },
+                        onDelete = null,
+                    )
+                }
+            }
+        }
     }
 
     @Test fun reviewThreadFiltersAndOpenNestedReplies() {

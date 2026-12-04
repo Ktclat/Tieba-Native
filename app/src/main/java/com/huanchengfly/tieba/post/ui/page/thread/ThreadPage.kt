@@ -2,7 +2,6 @@
 
 package com.huanchengfly.tieba.post.ui.page.thread
 
-import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -98,7 +97,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEach
 import com.huanchengfly.tieba.post.LocalDestination
-import com.huanchengfly.tieba.post.LocalNavController
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.collectPreferenceAsState
 import com.huanchengfly.tieba.post.dataStore
@@ -1020,9 +1018,6 @@ fun ThreadPage(
     val previewPortrait = profileAuthor?.let { it.portraith.ifBlank { it.portrait } }
     val foreground = LocalDestination.current?.baseRoute == ThreadPageDestination.baseRoute
     val actionScroll = rememberThreadActionScroll(threadId)
-    val backDispatcher = if (
-        foreground && LocalNavController.current.previousBackStackEntry != null
-    ) LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher else null
     ProvideNavigator(navigator = navigator) {
         ThreadAuthorSwipeArea(
             authorId = topicAuthorId.takeIf { swipeToAuthor && !menuOpen },
@@ -1033,9 +1028,6 @@ fun ThreadPage(
             },
             foreground = foreground,
             authorPreview = { UserProfileSwipePreview(previewName, previewPortrait) },
-            onBack = if (!menuOpen && !findOpen && markBeforeBack == null) ::leaveThread else null,
-            confirmBack = isCollected,
-            backDispatcher = backDispatcher,
             modifier = Modifier.fillMaxSize(),
         ) {
             MyScaffold(
