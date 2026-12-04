@@ -29,7 +29,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -523,16 +522,17 @@ class MainActivityV2 : BaseComposeActivity() {
         ) {
             if (ThemeUtil.isTranslucentTheme(LocalAppThemeName.current)) {
                 val backgroundPath by dataStore.collectPreferenceAsState(
-                    key = stringPreferencesKey("translucent_theme_background_path"),
+                    key = stringPreferencesKey(ThemeUtil.KEY_TRANSLUCENT_THEME_BACKGROUND_PATH),
                     defaultValue = ""
                 )
-                val backgroundUri by remember { derivedStateOf { newFileUri(backgroundPath) } }
-                AsyncImage(
-                    imageUri = backgroundUri,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
+                if (backgroundPath.isNotBlank()) {
+                    AsyncImage(
+                        imageUri = remember(backgroundPath) { newFileUri(backgroundPath) },
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
             }
             content()
         }

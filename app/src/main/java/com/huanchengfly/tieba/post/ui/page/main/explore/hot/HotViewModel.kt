@@ -21,8 +21,10 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.flatMapConcat
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
@@ -42,10 +44,14 @@ class HotViewModel @Inject constructor() :
         @OptIn(ExperimentalCoroutinesApi::class)
         override fun toPartialChangeFlow(intentFlow: Flow<HotUiIntent>): Flow<HotPartialChange> =
             merge(
-                intentFlow.filterIsInstance<HotUiIntent.Load>()
-                    .flatMapConcat { produceLoadPartialChange() },
-                intentFlow.filterIsInstance<HotUiIntent.RefreshThreadList>()
-                    .flatMapConcat { it.producePartialChange() },
+                intentFlow.filter { it is HotUiIntent.Load || it is HotUiIntent.RefreshThreadList }
+                    .flatMapLatest { intent ->
+                        when (intent) {
+                            HotUiIntent.Load -> produceLoadPartialChange()
+                            is HotUiIntent.RefreshThreadList -> intent.producePartialChange()
+                            else -> error("Not a ranking request")
+                        }
+                    },
                 intentFlow.filterIsInstance<HotUiIntent.Agree>()
                     .flatMapConcat { it.producePartialChange() },
             )
@@ -55,7 +61,7 @@ class HotViewModel @Inject constructor() :
                 .map<HotThreadListResponse, HotPartialChange.Load> {
                     HotPartialChange.Load.Success(
                         it.data_?.topicList ?: emptyList(),
-                        it.data_?.hotThreadTabInfo ?: emptyList(),
+                        it.data_?.hotThreadTabInfo.orEmpty().filter { tab -> tab.tabCode.isNotBlank() && tab.tabCode != "all" }.distinctBy { tab -> tab.tabCode },
                         it.data_?.threadInfo ?: emptyList()
                     )
                 }
@@ -105,16 +111,17 @@ sealed interface HotPartialChange : PartialChange<HotUiState> {
     sealed class Load : HotPartialChange {
         override fun reduce(oldState: HotUiState): HotUiState =
             when (this) {
-                Start -> oldState.copy(isRefreshing = true)
+                Start -> oldState.copy(isRefreshing = true, isLoadingThreadList = false, failed = false)
                 is Success -> oldState.copy(
                     isRefreshing = false,
+                    failed = false,
                     currentTabCode = "all",
                     topicList = topicList.wrapImmutable(),
                     tabList = tabList.wrapImmutable(),
                     threadList = threadList.wrapImmutable()
                 )
 
-                is Failure -> oldState.copy(isRefreshing = false)
+                is Failure -> oldState.copy(isRefreshing = false, failed = true)
             }
 
         object Start : Load()
@@ -133,14 +140,14 @@ sealed interface HotPartialChange : PartialChange<HotUiState> {
     sealed class RefreshThreadList : HotPartialChange {
         override fun reduce(oldState: HotUiState): HotUiState =
             when (this) {
-                is Start -> oldState.copy(isLoadingThreadList = true, currentTabCode = tabCode)
+                is Start -> oldState.copy(isLoadingThreadList = true, isRefreshing = false, currentTabCode = tabCode, failed = false)
                 is Success -> oldState.copy(
                     isLoadingThreadList = false,
                     currentTabCode = tabCode,
                     threadList = threadList.wrapImmutable()
                 )
 
-                is Failure -> oldState.copy(isLoadingThreadList = false)
+                is Failure -> oldState.copy(isLoadingThreadList = false, threadList = persistentListOf(), failed = true)
             }
 
         data class Start(val tabCode: String) : RefreshThreadList()
@@ -251,6 +258,7 @@ data class HotUiState(
     val isRefreshing: Boolean = true,
     val currentTabCode: String = "all",
     val isLoadingThreadList: Boolean = false,
+    val failed: Boolean = false,
     val topicList: ImmutableList<ImmutableHolder<RecommendTopicList>> = persistentListOf(),
     val tabList: ImmutableList<ImmutableHolder<FrsTabInfo>> = persistentListOf(),
     val threadList: ImmutableList<ImmutableHolder<ThreadInfo>> = persistentListOf(),

@@ -59,7 +59,6 @@ import com.huanchengfly.tieba.post.ui.page.main.LocalOpenMainProfile
 import com.huanchengfly.tieba.post.utils.AccountUtil
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
 import com.huanchengfly.tieba.post.utils.StringUtil
-import com.huanchengfly.tieba.post.utils.compose.calcStatusBarColor
 
 @Composable
 private fun toolbarContainerColor(): Color {
@@ -333,7 +332,7 @@ fun TopAppBarContainer(
         Spacer(
             modifier = statusBarModifier
                 .fillMaxWidth()
-                .background(color = toolbarContainerColor().calcStatusBarColor())
+                .background(color = toolbarContainerColor())
         )
         Column(
             modifier = Modifier

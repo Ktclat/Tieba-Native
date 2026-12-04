@@ -191,6 +191,15 @@ fun SettingsPage(navigator: DestinationsNavigator) {
                     prefsItem {
                         TextPref(
                             title = stringResource(R.string.backup_title),
+                            leadingIcon = {
+                                LeadingIcon {
+                                    AvatarIcon(
+                                        icon = ImageVector.vectorResource(R.drawable.ms_save),
+                                        size = Sizes.Small,
+                                        contentDescription = null,
+                                    )
+                                }
+                            },
                             darkenOnDisable = false,
                             onClick = { navigator.navigate(LocalBackupPageDestination) },
                         )

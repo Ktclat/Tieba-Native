@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -37,7 +39,7 @@ class ForumEntryTest {
     @get:Rule(order = 0) val app = AppContextRule()
     @get:Rule(order = 1) val compose = createComposeRule()
 
-    @Test fun forumTabsFillEqualHalvesAndOnlyReselectingLatestOpensSorting() {
+    @Test fun forumTabsFillEqualHalvesAndSortingHasItsOwnControl() {
         val page = mutableIntStateOf(1)
         val sort = mutableIntStateOf(1)
         val changed = mutableListOf<Int>()
@@ -64,16 +66,20 @@ class ForumEntryTest {
         assertEquals(right.right, screen.right, 1f)
         assertEquals(left.width, right.width, 1f)
 
+        val sortButton = compose.onNodeWithContentDescription("更改帖子排序")
+        sortButton.assertDoesNotExist()
         latest.performClick().assertIsSelected()
-        val byReply = compose.onNodeWithText("回复时间排序")
-        val byPost = compose.onNodeWithText("发贴时间排序")
-        byReply.assertDoesNotExist()
+        val byReply = compose.onNode(hasText("回复时间排序") and isSelected())
+        val byPost = compose.onNode(hasText("发贴时间排序") and isSelected())
         latest.performClick()
+        byPost.assertDoesNotExist()
+        sortButton.performClick()
         byPost.assertIsSelected().performClick()
         byPost.assertDoesNotExist()
-        latest.performClick()
-        byReply.performClick()
-        latest.assertIsSelected().performClick()
+        sortButton.performClick()
+        compose.onNodeWithText("回复时间排序").performClick()
+        latest.assertIsSelected()
+        sortButton.performClick()
         byReply.assertIsSelected()
         assertEquals(listOf(0), changed)
     }

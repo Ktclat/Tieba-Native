@@ -1,5 +1,7 @@
 package com.huanchengfly.tieba.post.ui.page.settings.backup
 
+import androidx.datastore.preferences.core.mutablePreferencesOf
+import com.huanchengfly.tieba.post.ui.page.main.groups.ForumGroups
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -32,5 +34,26 @@ class LocalBackupTest {
                 }
             """.trimIndent())
         }
+    }
+
+    @Test fun accountScopedGroupsMergeOnceWithoutOverwritingLocalGroups() {
+        val backup = LocalBackup.decode("""
+            {
+              "version":2,
+              "createdAt":100,
+              "forumGroups":[{"id":"imported","name":"数码","forums":[{"id":19,"name":"安卓"}]}]
+            }
+        """.trimIndent())
+        val other = backup.forumGroups.single().copy(forums = emptyList())
+        val preferences = mutablePreferencesOf()
+        ForumGroups.mergeBackup(preferences, "current", listOf(other))
+        ForumGroups.mergeBackup(preferences, "current", backup.forumGroups)
+        ForumGroups.mergeBackup(preferences, "new", backup.forumGroups)
+        ForumGroups.mergeBackup(preferences, "new", backup.forumGroups)
+
+        assertEquals(setOf(BackupSection.Groups), backup.sections())
+        assertEquals(emptyList<String>(), ForumGroups.snapshot(preferences, "current").single().forums)
+        assertEquals(19L, ForumGroups.snapshot(preferences, "new").single().forums.single().id)
+        assertEquals(emptyList<String>(), ForumGroups.snapshot(preferences, "other"))
     }
 }

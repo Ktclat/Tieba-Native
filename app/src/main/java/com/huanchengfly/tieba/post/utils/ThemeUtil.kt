@@ -134,6 +134,22 @@ object ThemeUtil {
         themeState.value = newTheme
     }
 
+    suspend fun setBackground(path: String, opacity: Int, blur: Int): String? {
+        val backgroundKey = stringPreferencesKey(KEY_TRANSLUCENT_THEME_BACKGROUND_PATH)
+        var previousPath: String? = null
+        dataStore.edit {
+            previousPath = it[backgroundKey]
+            it[backgroundKey] = path
+            it[intPreferencesKey("translucent_background_alpha")] = opacity
+            it[intPreferencesKey("translucent_background_blur")] = blur
+            it[stringPreferencesKey(KEY_THEME)] = THEME_TRANSLUCENT
+            it[booleanPreferencesKey(KEY_USE_DYNAMIC_THEME)] = false
+        }
+        translucentBackground = null
+        themeState.value = THEME_TRANSLUCENT
+        return previousPath
+    }
+
     suspend fun setWallpaperColors(enabled: Boolean) {
         dataStore.edit { it[booleanPreferencesKey(KEY_USE_DYNAMIC_THEME)] = enabled }
     }
@@ -398,7 +414,7 @@ object ThemeUtil {
         }
         val backgroundFilePath = dataStore.getString(KEY_TRANSLUCENT_THEME_BACKGROUND_PATH)
         if (backgroundFilePath == null) {
-            view.setBackgroundColor(Color.BLACK)
+            view.setBackgroundColor(ThemeUtils.getColorByAttr(activity, R.attr.colorBackground))
             return
         }
         if (useCache && translucentBackground != null &&
@@ -417,7 +433,7 @@ object ThemeUtil {
                 }
                 view.background = result.drawable
             } else {
-                view.setBackgroundColor(Color.BLACK)
+                view.setBackgroundColor(ThemeUtils.getColorByAttr(activity, R.attr.colorBackground))
             }
         }
     }

@@ -34,11 +34,11 @@ def run(test_apk, output):
             (output / name).write_bytes(adb("exec-out", "run-as", PACKAGE, "cat", directory + "/" + name))
     print(report, flush=True)
     completed = re.search(r"(?m)^OK \((\d+) tests?\)$", report)
-    if completed is None or int(completed.group(1)) < 19:
+    if completed is None or int(completed.group(1)) < 21:
         raise RuntimeError("Android phone review instrumentation failed")
     expected = {"thread-return-preview.png", "thread-author-swipe-preview.png", "forum-group-fullscreen-editor.png", "launcher-classic-selected.png", "discussion-topic.png", "discussion-menu.png", "discussion-actions-hidden.png", "discussion-preview.png", "discussion-expanded.png", "gestures.tsv",
                 "gallery-first.png", "gallery-second.png", "gallery-swipe-back.png", "gallery-share.png", "gallery-controls.tsv",
-                "forum-normal.png", "forum-missing.png", "forum-good.png", "forum-sort.png", "forum-categories.png",
+                "backup-restore-review.png", "topic-rank.png", "topic-detail.png", "forum-normal.png", "forum-missing.png", "forum-good.png", "forum-sort.png", "forum-categories.png",
                 "search-empty.png", "search-chinese.png", "navigation-standard.png", "navigation-setting.png",
                 "navigation-floating-home.png", "navigation-floating-explore.png", "navigation-floating-profile.png",
                 "local-block-settings.png", "local-block-comment.png", "local-block-invalid.png", "local-block-forum.png",

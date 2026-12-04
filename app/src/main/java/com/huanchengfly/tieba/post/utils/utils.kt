@@ -14,7 +14,6 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.View
-import androidx.annotation.ColorInt
 import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.content.pm.ShortcutInfoCompat
@@ -247,18 +246,6 @@ fun showErrorSnackBar(view: View, throwable: Throwable) {
                 .show()
         }
         .show()
-}
-
-fun calcStatusBarColorInt(context: Context, @ColorInt originColor: Int): Int {
-    var darkerStatusBar = true
-    val isToolbarPrimaryColor =
-        context.dataStore.getBoolean(ThemeUtil.KEY_CUSTOM_TOOLBAR_PRIMARY_COLOR, false)
-    if (!ThemeUtil.isTranslucentTheme() && !ThemeUtil.isNightMode() && !isToolbarPrimaryColor) {
-        darkerStatusBar = false
-    } else if (!context.dataStore.getBoolean("status_bar_darker", true)) {
-        darkerStatusBar = false
-    }
-    return if (darkerStatusBar) ColorUtils.getDarkerColor(originColor) else originColor
 }
 
 val Context.powerManager: PowerManager

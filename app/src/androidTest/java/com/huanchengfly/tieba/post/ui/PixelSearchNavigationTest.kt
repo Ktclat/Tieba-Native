@@ -272,19 +272,24 @@ class PixelSearchNavigationTest {
                 context.packageManager.queryIntentActivities(launcher, 0).map { it.activityInfo.name } == listOf(alias)
             }
         }
-        val legacyIcon = ComponentName(context, LauncherIcons.OLD_ICON)
-        context.packageManager.setComponentEnabledSetting(
-            legacyIcon, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP,
-        )
+        val staleIcons = listOf(LauncherIcons.OLD_ICON, "com.huanchengfly.tieba.post.MainActivityIconProject")
+            .map { ComponentName(context, it) }
+        staleIcons.forEach {
+            context.packageManager.setComponentEnabledSetting(
+                it, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP,
+            )
+        }
         openRow(iconsTitle)
         click(classicChoice)
         waitForLauncher(LauncherIcons.PROJECT_LAUNCHER_ALIAS)
         val activity = ComponentName(context, MainActivityV2::class.java)
         assertTrue(context.packageManager.getActivityInfo(activity, 0).enabled)
-        assertEquals(
-            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-            context.packageManager.getComponentEnabledSetting(legacyIcon),
-        )
+        staleIcons.forEach {
+            assertEquals(
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                context.packageManager.getComponentEnabledSetting(it),
+            )
+        }
 
         val launchers = context.getSystemService(LauncherApps::class.java)
         val projectLauncher = launchers.getActivityList(context.packageName, Process.myUserHandle()).single()

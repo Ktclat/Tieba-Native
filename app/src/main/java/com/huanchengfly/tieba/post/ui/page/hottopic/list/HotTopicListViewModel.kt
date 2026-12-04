@@ -42,7 +42,21 @@ class HotTopicListViewModel @Inject constructor() :
         private fun produceLoadPartialChange(): Flow<HotTopicListPartialChange.Load> =
             TiebaApi.getInstance().topicListFlow()
                 .map<TopicListResponse, HotTopicListPartialChange.Load> {
-                    HotTopicListPartialChange.Load.Success(it.data_?.topic_list ?: emptyList())
+                    val data = it.data_
+                    val topics = data?.topic_list.orEmpty().ifEmpty {
+                        data?.topic_bang?.topic_list.orEmpty().map { topic ->
+                            NewTopicList(
+                                topic_id = topic.topic_id,
+                                topic_name = topic.topic_name,
+                                topic_desc = topic.topic_desc,
+                                discuss_num = topic.discuss_num,
+                                topic_image = topic.topic_pic,
+                                topic_tag = topic.tag,
+                            )
+                        }
+                    }
+                    HotTopicListPartialChange.Load.Success(topics.filter { it.topic_id > 0 && it.topic_name.isNotBlank() }
+                        .distinctBy { it.topic_id })
                 }
                 .onStart { emit(HotTopicListPartialChange.Load.Start) }
                 .catch { emit(HotTopicListPartialChange.Load.Failure(it)) }
@@ -56,9 +70,9 @@ sealed interface HotTopicListUiIntent : UiIntent {
 sealed interface HotTopicListPartialChange : PartialChange<HotTopicListUiState> {
     sealed class Load : HotTopicListPartialChange {
         override fun reduce(oldState: HotTopicListUiState): HotTopicListUiState = when (this) {
-            Start -> oldState.copy(isRefreshing = true)
+            Start -> oldState.copy(isRefreshing = true, failed = false)
             is Success -> oldState.copy(isRefreshing = false, topicList = topicList)
-            is Failure -> oldState.copy(isRefreshing = false)
+            is Failure -> oldState.copy(isRefreshing = false, failed = true)
         }
 
         object Start : Load()
@@ -75,5 +89,6 @@ sealed interface HotTopicListPartialChange : PartialChange<HotTopicListUiState> 
 
 data class HotTopicListUiState(
     val isRefreshing: Boolean = true,
-    val topicList: List<NewTopicList> = emptyList()
+    val topicList: List<NewTopicList> = emptyList(),
+    val failed: Boolean = false,
 ) : UiState

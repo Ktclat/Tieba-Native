@@ -1,7 +1,11 @@
 package com.huanchengfly.tieba.post.ui.page.forum
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -10,16 +14,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -37,56 +42,57 @@ internal fun ForumTabs(
     enabled: Boolean = true,
 ) {
     var sortMenuOpen by remember(selectedPage, enabled) { mutableStateOf(false) }
-    val sortDescription = sortLabels.getOrNull(sortType)?.let {
-        stringResource(R.string.search_current_sort, stringResource(it))
-    }
-    PrimaryTabRow(selectedTabIndex = selectedPage) {
-        Box {
+    Column {
+        PrimaryTabRow(selectedTabIndex = selectedPage) {
             Tab(
                 selected = selectedPage == 0,
-                onClick = {
-                    if (selectedPage == 0) sortMenuOpen = true else onPageSelected(0)
-                },
+                onClick = { if (selectedPage != 0) onPageSelected(0) },
                 enabled = enabled,
-                modifier = Modifier.semantics {
-                    if (selectedPage == 0 && sortDescription != null) stateDescription = sortDescription
-                },
                 unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                text = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.tab_forum_latest))
-                        if (selectedPage == 0) {
-                            Icon(
-                                ImageVector.vectorResource(if (sortMenuOpen) R.drawable.ms_arrow_drop_up else R.drawable.ms_arrow_drop_down),
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                text = { Text(stringResource(R.string.tab_forum_latest)) },
+            )
+            Tab(
+                selected = selectedPage == 1,
+                onClick = { if (selectedPage != 1) onPageSelected(1) },
+                enabled = enabled,
+                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = { Text(stringResource(R.string.tab_forum_good)) },
+            )
+        }
+        if (selectedPage == 0) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
+                Box {
+                    val sort = stringResource(sortLabels.getOrElse(sortType) { sortLabels.first() })
+                    val sortAction = stringResource(R.string.forum_change_sort)
+                    val sortDescription = stringResource(R.string.search_current_sort, sort)
+                    TextButton(
+                        onClick = { sortMenuOpen = true },
+                        enabled = enabled,
+                        modifier = Modifier.semantics {
+                            contentDescription = sortAction
+                            stateDescription = sortDescription
+                        },
+                    ) {
+                        Icon(ImageVector.vectorResource(R.drawable.ms_sort), null, Modifier.size(18.dp))
+                        Text(sort, Modifier.padding(start = 6.dp))
+                    }
+                    DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
+                        sortLabels.forEachIndexed { value, label ->
+                            DropdownMenuItem(
+                                text = { Text(stringResource(label)) },
+                                onClick = {
+                                    sortMenuOpen = false
+                                    if (sortType != value) onSortSelected(value)
+                                },
+                                modifier = Modifier.semantics { selected = sortType == value },
+                                trailingIcon = {
+                                    if (sortType == value) Icon(ImageVector.vectorResource(R.drawable.ms_check), null)
+                                },
                             )
                         }
                     }
-                },
-            )
-            DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
-                sortLabels.forEachIndexed { value, label ->
-                    DropdownMenuItem(
-                        text = { Text(stringResource(label)) },
-                        onClick = {
-                            sortMenuOpen = false
-                            if (sortType != value) onSortSelected(value)
-                        },
-                        modifier = Modifier.semantics { selected = sortType == value },
-                        trailingIcon = {
-                            if (sortType == value) Icon(ImageVector.vectorResource(R.drawable.ms_check), contentDescription = null)
-                        },
-                    )
                 }
             }
         }
-        Tab(
-            selected = selectedPage == 1,
-            onClick = { onPageSelected(1) },
-            enabled = enabled,
-            unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            text = { Text(stringResource(R.string.tab_forum_good)) },
-        )
     }
 }

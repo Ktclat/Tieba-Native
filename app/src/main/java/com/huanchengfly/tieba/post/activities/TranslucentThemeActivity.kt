@@ -31,7 +31,6 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.slider.Slider
 import com.gyf.immersionbar.ImmersionBar
 import com.huanchengfly.tieba.post.*
-import com.huanchengfly.tieba.post.App.Companion.translucentBackground
 import com.huanchengfly.tieba.post.adapters.TranslucentThemeColorAdapter
 import com.huanchengfly.tieba.post.adapters.WallpaperAdapter
 import com.huanchengfly.tieba.post.components.MyLinearLayoutManager
@@ -46,11 +45,16 @@ import com.huanchengfly.tieba.post.utils.ThemeUtil.TRANSLUCENT_THEME_LIGHT
 import com.yalantis.ucrop.UCrop
 import java.io.File
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class TranslucentThemeActivity : BaseActivity(), View.OnClickListener {
     private var previewJob: Job? = null
+    private var saveJob: Job? = null
     private val selectedColor: Int get() = appPreferences.translucentPrimaryColor
         ?.let { runCatching { Color.parseColor(it) }.getOrNull() }
         ?: ThemeUtils.getColorById(this, R.color.default_color_primary)
@@ -123,6 +127,7 @@ class TranslucentThemeActivity : BaseActivity(), View.OnClickListener {
                 val width = App.ScreenInfo.EXACT_SCREEN_WIDTH.toFloat()
                 val crop = UCrop.of(sourceFileUri, destUri)
                     .withAspectRatio(width / height, 1f)
+                    .withMaxResultSize(1440, 2560)
                     .withOptions(UCrop.Options().apply {
                         setShowCropFrame(true)
                         setShowCropGrid(true)
@@ -344,38 +349,52 @@ class TranslucentThemeActivity : BaseActivity(), View.OnClickListener {
         return super.onOptionsItemSelected(item)
     }
 
-    private fun savePic(callback: SavePicCallback<File>) {
-        runCatching {
-            val oldFilePath = appPreferences.translucentThemeBackgroundPath
-            if (oldFilePath != null) {
-                val oldFile = File(oldFilePath)
-                oldFile.delete()
-            }
-        }
+    private fun saveBackground() {
+        val source = mUri ?: return
+        if (saveJob?.isActive == true) return
+        val opacity = alpha
+        val blurRadius = blur
         mProgress.visibility = View.VISIBLE
-        launch {
-            val result = DisplayRequest(this@TranslucentThemeActivity, mUri.toString()) {
-                resizeScale(Scale.CENTER_CROP)
-                if (blur > 0) {
-                    transformations(SketchBlurTransformation(blur))
+        finishBtn.isEnabled = false
+        saveJob = launch {
+            var staged: File? = null
+            try {
+                val image = DisplayRequest(this@TranslucentThemeActivity, source.toString()) {
+                    resizeScale(Scale.CENTER_CROP)
+                    if (blurRadius > 0) transformations(SketchBlurTransformation(blurRadius))
+                }.execute() as? DisplayResult.Success ?: error("Unable to load background")
+
+                val file = withContext(Dispatchers.IO) {
+                    val output = File.createTempFile("background_", ".jpg", filesDir)
+                    staged = output
+                    image.drawable.alpha = opacity
+                    val bitmap = ImageUtil.drawableToBitmap(image.drawable)
+                    try {
+                        output.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it)) }
+                    } finally {
+                        bitmap.recycle()
+                    }
+                    output
                 }
-            }.execute()
-            if (result is DisplayResult.Success) {
-                result.drawable.alpha = alpha
-                val bitmap = ImageUtil.drawableToBitmap(result.drawable)
-                val file = ImageUtil.compressImage(
-                    bitmap,
-                    File(filesDir, "background_${System.currentTimeMillis()}.jpg"),
-                    maxSizeKb = 512,
-                    initialQuality = 97
-                )
-                mPalette = Palette.from(bitmap).generate()
-                appPreferences.translucentThemeBackgroundPath = file.absolutePath
-                ThemeUtils.refreshUI(
-                    this@TranslucentThemeActivity,
-                    this@TranslucentThemeActivity
-                )
-                callback.onSuccess(file)
+                withContext(NonCancellable) {
+                    val previousPath = ThemeUtil.setBackground(file.absolutePath, opacity, blurRadius)
+                    staged = null
+                    withContext(Dispatchers.IO) {
+                        previousPath?.let(::File)?.takeIf {
+                            it.parentFile == filesDir && it.name.startsWith("background_")
+                        }?.delete()
+                    }
+                }
+                toastShort(R.string.toast_save_pic_success)
+                finish()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                toastShort(R.string.toast_photo_save_failed)
+            } finally {
+                staged?.delete()
+                mProgress.visibility = View.GONE
+                finishBtn.isEnabled = true
             }
         }
     }
@@ -395,21 +414,7 @@ class TranslucentThemeActivity : BaseActivity(), View.OnClickListener {
 
     override fun onClick(v: View) {
         when (v.id) {
-            R.id.button_finish -> {
-                appPreferences.apply {
-                    translucentBackgroundAlpha = alpha
-                    translucentBackgroundBlur = blur
-                }
-                savePic(object : SavePicCallback<File> {
-                    override fun onSuccess(t: File) {
-                        ThemeUtil.switchTheme(ThemeUtil.THEME_TRANSLUCENT, false)
-                        toastShort(R.string.toast_save_pic_success)
-                        translucentBackground = null
-                        mProgress.visibility = View.GONE
-                        finish()
-                    }
-                })
-            }
+            R.id.button_finish -> saveBackground()
             R.id.button_back -> {
                 finish()
             }

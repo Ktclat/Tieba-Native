@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -21,6 +22,9 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -64,6 +68,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -106,6 +111,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.rememberMenuState
 import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
 import com.huanchengfly.tieba.post.utils.HistoryUtil
+import com.huanchengfly.tieba.post.utils.StringUtil.getShortNumString
 import com.huanchengfly.tieba.post.utils.TiebaUtil
 import com.huanchengfly.tieba.post.utils.requestPinShortcut
 import com.ramcosta.composedestinations.annotation.DeepLink
@@ -157,59 +163,94 @@ private fun ForumHeader(
     val signInfo = forum?.sign_in_info?.user_info
     val isFollowing = forum?.is_like == 1
     val isSignedIn = isFollowing && signInfo?.is_sign_in == 1
-    ListItem(
-        modifier = if (forum != null) {
-            Modifier.clickable(role = Role.Button, onClick = onOpenForumInfo)
-        } else Modifier,
-        leadingContent = {
-            if (forum == null) {
-                AvatarPlaceholder(size = Sizes.Large)
-            } else {
-                Avatar(data = forum.avatar, size = Sizes.Large, contentDescription = null)
-            }
-        },
-        headlineContent = {
-            Text(
-                text = stringResource(R.string.title_forum, forumName),
-                style = MaterialTheme.typography.titleLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        supportingContent = if (forum != null && isFollowing) {
-            {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    LinearProgressIndicator(
-                        progress = {
-                            (forum.cur_score.toFloat() / forum.levelup_score.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Text(
-                        stringResource(R.string.tip_forum_header_liked, forum.user_level.toString(), forum.level_name),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-        } else null,
-        trailingContent = if (LocalAccount.current != null) {
-            {
-                Button(
-                    onClick = onForumAction,
-                    enabled = forum != null && !isSignedIn,
-                    shapes = ButtonDefaults.shapes(),
-                ) {
-                    val label = when {
-                        forum == null -> stringResource(R.string.button_sign_in)
-                        !isFollowing -> stringResource(R.string.button_follow)
-                        signInfo?.is_sign_in == 1 -> stringResource(R.string.button_signed_in, signInfo.cont_sign_num)
-                        else -> stringResource(R.string.button_sign_in)
+    val context = LocalContext.current
+    val hideIntro by context.dataStore.collectPreferenceAsState(booleanPreferencesKey("hideForumIntroAndStat"), false)
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        ListItem(
+            modifier = if (forum != null) Modifier.clickable(role = Role.Button, onClick = onOpenForumInfo) else Modifier,
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            leadingContent = {
+                if (forum == null) AvatarPlaceholder(size = Sizes.Large)
+                else Avatar(data = forum.avatar, size = Sizes.Large, contentDescription = null)
+            },
+            headlineContent = {
+                Text(
+                    stringResource(R.string.title_forum, forumName),
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            supportingContent = if (forum != null && !hideIntro) {
+                {
+                    val stats = buildList {
+                        if (forum.member_num > 0) {
+                            add(stringResource(R.string.forum_header_members, forum.member_num.getShortNumString()))
+                        }
+                        if (forum.thread_num > 0) {
+                            add(stringResource(R.string.forum_header_threads, forum.thread_num.getShortNumString()))
+                        }
                     }
-                    Text(label, modifier = Modifier.loadingPlaceholder(visible = forum == null))
+                    if (stats.isNotEmpty() || forum.slogan.isNotBlank()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (stats.isNotEmpty()) Text(stats.joinToString(" · "), style = MaterialTheme.typography.labelMedium)
+                            if (forum.slogan.isNotBlank()) {
+                                Text(
+                                    forum.slogan,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
+                    }
+                }
+            } else null,
+            trailingContent = if (forum != null) {
+                { Icon(ImageVector.vectorResource(R.drawable.ms_chevron_right), stringResource(R.string.title_forum_info)) }
+            } else null,
+        )
+        if (forum != null && LocalAccount.current != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (isFollowing && forum.user_level > 0) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            stringResource(R.string.tip_forum_header_liked, forum.user_level.toString(), forum.level_name),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (forum.levelup_score > 0) {
+                            LinearProgressIndicator(
+                                progress = { (forum.cur_score.toFloat() / forum.levelup_score).coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+                if (isSignedIn) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(ImageVector.vectorResource(R.drawable.ms_check), null, tint = MaterialTheme.colorScheme.primary)
+                        Text(stringResource(R.string.button_signed_in, signInfo?.cont_sign_num ?: 0), style = MaterialTheme.typography.labelLarge)
+                    }
+                } else {
+                    Button(onClick = onForumAction, shapes = ButtonDefaults.shapes()) {
+                        Text(stringResource(if (isFollowing) R.string.button_sign_in else R.string.button_follow))
+                    }
                 }
             }
-        } else null,
-    )
+        }
+    }
 }
 
 private fun shareForum(context: Context, forumName: String) {
@@ -481,13 +522,15 @@ internal fun ForumContent(
                                     dismiss()
                                 }
                             )
-                            DropdownMenuItem(
-                                text = { Text(text = stringResource(id = R.string.title_unfollow)) },
-                                onClick = {
-                                    unlikeDialogState.show()
-                                    dismiss()
-                                }
-                            )
+                            if (forumInfo?.get { is_like == 1 } == true && account != null) {
+                                DropdownMenuItem(
+                                    text = { Text(text = stringResource(id = R.string.title_unfollow)) },
+                                    onClick = {
+                                        unlikeDialogState.show()
+                                        dismiss()
+                                    },
+                                )
+                            }
                         },
                         forumId = forumInfo?.get { id }
                     )

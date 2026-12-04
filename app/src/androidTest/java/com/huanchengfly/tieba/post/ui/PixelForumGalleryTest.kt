@@ -24,18 +24,22 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -47,6 +51,19 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.huanchengfly.tieba.post.MainActivityV2
 import com.huanchengfly.tieba.post.R
+import com.huanchengfly.tieba.post.api.models.TopicDetailDataBean
+import com.huanchengfly.tieba.post.api.models.TopicForumBean
+import com.huanchengfly.tieba.post.api.models.TopicInfoBean
+import com.huanchengfly.tieba.post.api.models.TopicThreadBean
+import com.huanchengfly.tieba.post.api.models.TopicThreadEntryBean
+import com.huanchengfly.tieba.post.api.models.TopicThreadListBean
+import com.huanchengfly.tieba.post.api.models.protos.topicList.NewTopicList
+import com.huanchengfly.tieba.post.ui.page.hottopic.detail.HotTopicDetailContent
+import com.huanchengfly.tieba.post.ui.page.hottopic.detail.HotTopicDetailState
+import com.huanchengfly.tieba.post.ui.page.hottopic.list.HotTopicRankCard
+import com.huanchengfly.tieba.post.ui.page.settings.backup.BackupRestoreDialog
+import com.huanchengfly.tieba.post.ui.page.settings.backup.BackupSection
+import com.huanchengfly.tieba.post.ui.page.settings.backup.LocalBackup
 import com.huanchengfly.tieba.post.api.models.protos.frsPage.Classify
 import com.huanchengfly.tieba.post.api.models.protos.frsPage.ForumInfo
 import com.huanchengfly.tieba.post.arch.wrapImmutable
@@ -171,7 +188,10 @@ class PixelForumGalleryTest {
         }
         // Guest API traffic is unavailable in the emulator. Exercise the production success state
         // with a decoded forum containing no sign-in info, avatar or good categories.
-        val info = ForumInfo(id = 63L, name = name, member_num = 502, post_num = 1296)
+        val info = ForumInfo(
+            id = 63L, name = name, member_num = 502, thread_num = 187,
+            slogan = "交流路线、装备与周末户外见闻",
+        )
         val state = ForumPartialChange.Load.Success(info, tbs = null).reduce(ForumUiState())
         installContent {
             // The production navigation host supplies the surface behind this translucent page.
@@ -199,17 +219,18 @@ class PixelForumGalleryTest {
         capture("forum-good")
         tapText(latest)
         latestTab.assertIsSelected()
-        tapText(latest)
+        val sortButton = compose.onNodeWithContentDescription(target.getString(R.string.forum_change_sort))
+        sortButton.performClick()
         val byReply = target.getString(R.string.title_sort_by_reply)
         val byPost = target.getString(R.string.title_sort_by_send)
         awaitText(byPost)
-        compose.onNodeWithText(byReply).assertIsSelected()
+        compose.onNode(hasText(byReply) and isSelected()).assertIsSelected()
         capture("forum-sort")
         tapText(byPost)
         val changedSort = hasStateDescription(target.getString(R.string.search_current_sort, byPost))
         compose.waitUntil(10_000) { compose.onAllNodes(changedSort).fetchSemanticsNodes().isNotEmpty() }
-        tapText(latest)
-        compose.onNodeWithText(byPost).assertIsSelected()
+        sortButton.performClick()
+        compose.onNode(hasText(byPost) and isSelected()).assertIsSelected()
         tapText(byReply)
         compose.onNodeWithText(title).assertIsDisplayed()
 
@@ -234,6 +255,68 @@ class PixelForumGalleryTest {
         compose.onNodeWithText("路线攻略").assertIsSelected()
         val chips = compose.onNodeWithTag("featured-categories").captureToImage().asAndroidBitmap()
         File(directory, "forum-categories.png").outputStream().use { check(chips.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+    }
+
+    @Test fun rankedTopicOpensTheRelatedForumAndThreadActions() {
+        val topic = NewTopicList(
+            topic_id = 190L, topic_name = "周末徒步路线",
+            topic_desc = "分享适合周末的步道，以及途中拍下的风景。",
+            discuss_num = 128L, topic_tag = 2,
+        )
+        val details = TopicDetailDataBean(
+            topicInfo = TopicInfoBean(name = topic.topic_name, description = topic.topic_desc, discussionCount = topic.discuss_num),
+            relatedForums = listOf(TopicForumBean("徒步")),
+            relatedThreads = TopicThreadListBean(listOf(TopicThreadEntryBean(
+                TopicThreadBean(id = 90L, title = "北岸步道沿线照片", forumName = "徒步", summary = "靠近溪谷的一段缓坡。", replyCount = 32),
+            ))),
+            hasMore = true,
+        )
+        var forum: String? = null
+        var thread: Long? = null
+        installContent {
+            var opened by remember { mutableStateOf(false) }
+            if (opened) HotTopicDetailContent(
+                topicName = topic.topic_name, topicDescription = topic.topic_desc, topicImage = "",
+                state = HotTopicDetailState(details = details),
+                onBack = { opened = false }, onLoad = {}, onOpenWeb = {},
+                onOpenForum = { forum = it }, onOpenThread = { thread = it },
+            ) else {
+                Box(Modifier.fillMaxSize().statusBarsPadding()) {
+                    HotTopicRankCard(0, topic) { opened = true }
+                }
+            }
+        }
+        capture("topic-rank")
+        tapText(topic.topic_name)
+        compose.onNodeWithText("话题详情").assertIsDisplayed()
+        capture("topic-detail")
+        tapText("徒步")
+        tapText("北岸步道沿线照片")
+        assertEquals("徒步", forum)
+        assertEquals(90L, thread)
+    }
+
+    @Test fun backupReviewRestoresOnlySelectedSections() {
+        val backup = LocalBackup.decode("""
+            {
+              "version":2,
+              "options":{"hideThreadTopAction":true},
+              "filters":{"local_block_regex_forum":"^Example$"},
+              "forumGroups":[{"id":"group","name":"数码"}]
+            }
+        """.trimIndent())
+        var selected = emptySet<BackupSection>()
+        installContent {
+            BackupRestoreDialog(
+                backup = backup, signedIn = false, onDismiss = {},
+                onRestore = { selected = it },
+            )
+        }
+        compose.onNodeWithText("自定义吧组 · 1 个").assertIsNotEnabled()
+        compose.onNodeWithText("外观和阅读设置").performClick()
+        capture("backup-restore-review")
+        compose.onNodeWithText("恢复所选").performClick()
+        assertEquals(setOf(BackupSection.Filters), selected)
     }
 
     private fun photo(name: String): File {

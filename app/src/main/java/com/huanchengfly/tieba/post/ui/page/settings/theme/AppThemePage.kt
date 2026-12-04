@@ -178,6 +178,7 @@ fun AppThemePage(navigator: DestinationsNavigator) {
             item {
                 ThemeOption(
                     name = stringResource(R.string.title_theme_translucent),
+                    description = stringResource(R.string.theme_custom_background_summary),
                     selected = !dynamic && ThemeUtil.isTranslucentTheme(currentTheme),
                     onClick = { context.goToActivity<TranslucentThemeActivity>() },
                     swatch = {
@@ -222,10 +223,12 @@ private fun ThemeOption(
     onClick: () -> Unit,
     swatch: @Composable () -> Unit,
     opensEditor: Boolean = false,
+    description: String? = null,
 ) {
     ListItem(
         modifier = Modifier.selectable(selected, role = Role.RadioButton, onClick = onClick),
         headlineContent = { Text(name) },
+        supportingContent = description?.let { { Text(it) } },
         leadingContent = swatch,
         trailingContent = {
             if (opensEditor && !selected) Icon(ImageVector.vectorResource(R.drawable.ms_edit), contentDescription = null)

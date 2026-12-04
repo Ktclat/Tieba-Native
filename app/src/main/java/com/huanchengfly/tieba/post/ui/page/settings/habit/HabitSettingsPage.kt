@@ -20,6 +20,7 @@ import com.huanchengfly.tieba.post.ui.common.prefs.PrefsScreen
 import com.huanchengfly.tieba.post.ui.common.prefs.widgets.ListPref
 import com.huanchengfly.tieba.post.ui.common.prefs.widgets.SwitchPref
 import com.huanchengfly.tieba.post.ui.page.settings.LeadingIcon
+import com.huanchengfly.tieba.post.ui.page.thread.HIDE_THREAD_TOP_ACTION
 import com.huanchengfly.tieba.post.ui.widgets.compose.AvatarIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
@@ -97,6 +98,22 @@ fun HabitSettingsPage(
                         LeadingIcon {
                             AvatarIcon(
                                 icon = ImageVector.vectorResource(R.drawable.ms_branding_watermark),
+                                size = Sizes.Small,
+                                contentDescription = null,
+                            )
+                        }
+                    },
+                )
+            }
+            prefsItem {
+                SwitchPref(
+                    key = HIDE_THREAD_TOP_ACTION,
+                    title = stringResource(R.string.hide_thread_top_action),
+                    summary = stringResource(R.string.hide_thread_top_action_summary),
+                    leadingIcon = {
+                        LeadingIcon {
+                            AvatarIcon(
+                                icon = ImageVector.vectorResource(R.drawable.ms_vertical_align_top),
                                 size = Sizes.Small,
                                 contentDescription = null,
                             )

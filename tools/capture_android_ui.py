@@ -378,9 +378,22 @@ def run(apk, output, baseline):
     capture(output, "04-appearance", "字体大小")
     if baseline:
         return
+    if any(labelled_nodes(hierarchy(), "状态栏遮罩")) or any(labelled_nodes(hierarchy(), "系统主题图标")):
+        raise RuntimeError("Retired appearance settings still visible")
     tap_option("字体大小")
     capture(output, "05-font-preview", "100%")
     back_to("夜间模式主题")
+    back_to("个性化")
+    tap_option("使用习惯")
+    confirm_option("隐藏帖子快速置顶按钮", False)
+    tap_option("隐藏帖子快速置顶按钮")
+    confirm_option("隐藏帖子快速置顶按钮", True)
+    capture(output, "05-hide-return-top", "隐藏帖子快速置顶按钮")
+    tap_option("隐藏帖子快速置顶按钮")
+    confirm_option("隐藏帖子快速置顶按钮", False)
+    back_to("个性化")
+    tap_option("备份与恢复")
+    capture(output, "05-backup", "选择保存位置")
     back_to("个性化")
     back_to("主题选择")
     tap("主题选择")

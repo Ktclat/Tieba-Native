@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,6 +33,21 @@ internal object ForumGroups {
 
     private fun decode(value: String): List<ForumGroup> =
         runCatching { Json.decodeFromString<List<ForumGroup>>(value) }.getOrDefault(emptyList())
+
+    fun snapshot(preferences: Preferences, accountId: String): List<ForumGroup> =
+        decode(preferences[preference(accountId)].orEmpty())
+
+    fun mergeBackup(preferences: MutablePreferences, accountId: String, incoming: List<ForumGroup>) {
+        if (incoming.isEmpty()) return
+        val groups = snapshot(preferences, accountId).toMutableList()
+        incoming.forEach { group ->
+            val name = group.name.trim()
+            if (validName(name, null, groups)) {
+                groups.add(group.copy(id = UUID.randomUUID().toString(), name = name, forums = group.forums.distinctBy { it.id }))
+            }
+        }
+        preferences[preference(accountId)] = Json.encodeToString(groups)
+    }
 
     @Composable
     fun observe(accountId: String?): List<ForumGroup> =

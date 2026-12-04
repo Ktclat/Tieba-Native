@@ -96,6 +96,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEach
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import com.huanchengfly.tieba.post.LocalDestination
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.collectPreferenceAsState
@@ -1018,6 +1019,7 @@ fun ThreadPage(
     val previewPortrait = profileAuthor?.let { it.portraith.ifBlank { it.portrait } }
     val foreground = LocalDestination.current?.baseRoute == ThreadPageDestination.baseRoute
     val actionScroll = rememberThreadActionScroll(threadId)
+    val hideTopAction by context.dataStore.collectPreferenceAsState(booleanPreferencesKey(HIDE_THREAD_TOP_ACTION), false)
     ProvideNavigator(navigator = navigator) {
         ThreadAuthorSwipeArea(
             authorId = topicAuthorId.takeIf { swipeToAuthor && !menuOpen },
@@ -1065,9 +1067,9 @@ fun ThreadPage(
                                 )
                             )
                         }) else null,
-                        onReturnToTopic = {
+                        onReturnToTopic = if (hideTopAction) null else ({
                             coroutineScope.launch { lazyListState.scrollToDiscussionItem(0) }
-                        },
+                        }),
                     )
                 },
             ) { paddingValues ->
@@ -1283,7 +1285,7 @@ fun ThreadPage(
                             MyLazyColumn(
                                 state = lazyListState,
                                 modifier = Modifier.fillMaxWidth(),
-                                contentPadding = PaddingValues(bottom = threadActionsClearance(showReplyAction, showReturnToTopic = true)),
+                                contentPadding = PaddingValues(bottom = threadActionsClearance(showReplyAction, showReturnToTopic = !hideTopAction)),
                             ) {
                                 item(key = FirstPostKey, contentType = "thread-topic") {
                                     if (firstPost != null) {
@@ -1573,6 +1575,8 @@ internal fun ThreadRepliesHeader(replyCount: Int, seeLz: Boolean, onFilterChange
         }
     }
 }
+
+internal const val HIDE_THREAD_TOP_ACTION = "hideThreadTopAction"
 
 private val threadActionSize = 48.dp
 private val threadActionSpacing = 8.dp

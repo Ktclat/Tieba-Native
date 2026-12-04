@@ -37,7 +37,6 @@ import com.huanchengfly.tieba.post.utils.AppPreferencesUtils
 import com.huanchengfly.tieba.post.utils.DialogUtil
 import com.huanchengfly.tieba.post.utils.HandleBackUtil
 import com.huanchengfly.tieba.post.utils.ThemeUtil
-import com.huanchengfly.tieba.post.utils.calcStatusBarColorInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -261,12 +260,7 @@ abstract class BaseActivity : AppCompatActivity(), ExtraRefreshable, CoroutineSc
                     statusBarColorInt(customStatusColor)
                     autoStatusBarDarkModeEnable(true)
                 } else {
-                    statusBarColorInt(
-                        calcStatusBarColorInt(
-                            this@BaseActivity,
-                            ThemeUtils.getColorByAttr(this@BaseActivity, R.attr.colorToolbar)
-                        )
-                    )
+                    statusBarColorInt(ThemeUtils.getColorByAttr(this@BaseActivity, R.attr.colorToolbar))
                     statusBarDarkFont(ThemeUtil.isStatusBarFontDark())
                 }
                 fitsSystemWindowsInt(

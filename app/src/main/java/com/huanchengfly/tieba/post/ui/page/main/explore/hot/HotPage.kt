@@ -8,6 +8,7 @@ import com.huanchengfly.tieba.post.ui.models.blocksThread
 import com.huanchengfly.tieba.post.ui.models.rememberVisibleItems
 import com.huanchengfly.tieba.post.ui.widgets.compose.FilteredPageNotice
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -36,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,6 +51,7 @@ import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumPageDestination
+import com.huanchengfly.tieba.post.ui.page.destinations.HotTopicDetailPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.HotTopicListPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
@@ -86,6 +90,7 @@ fun HotPage(
     val tabList by viewModel.uiState.collectPartialAsState(HotUiState::tabList)
     val currentTabCode by viewModel.uiState.collectPartialAsState(HotUiState::currentTabCode)
     val isLoadingThreadList by viewModel.uiState.collectPartialAsState(HotUiState::isLoadingThreadList)
+    val failed by viewModel.uiState.collectPartialAsState(HotUiState::failed)
     val visibleThreads = rememberVisibleItems(threadList) { blocksThread(it.get()) }
     val ranks = remember(threadList, visibleThreads) {
         if (visibleThreads.size == threadList.size) emptyMap()
@@ -125,10 +130,19 @@ fun HotPage(
                             itemsIndexed(
                                 items = topicList,
                             ) { index, item ->
+                                val topic = item.get()
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.padding(vertical = 8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier
+                                        .clip(MaterialTheme.shapes.small)
+                                        .clickable(enabled = topic.topicId > 0, role = Role.Button) {
+                                            navigator.navigate(HotTopicDetailPageDestination(
+                                                topic.topicId, topic.topicName, topic.topicDesc, topic.topicPic,
+                                            ))
+                                        }
+                                        .heightIn(min = 48.dp)
+                                        .padding(horizontal = 4.dp),
                                 ) {
                                     RankNumber(index)
                                     Text(
@@ -176,7 +190,7 @@ fun HotPage(
                     }
                 }
             }
-            if (threadList.isNotEmpty()) {
+            if (threadList.isNotEmpty() || tabList.isNotEmpty() || isLoadingThreadList) {
                 if (tabList.isNotEmpty()) {
                     item(key = "ThreadTabs") {
                         Container {
@@ -186,14 +200,14 @@ fun HotPage(
                             ) {
                                 FilterChip(
                                     selected = currentTabCode == "all",
-                                    onClick = { viewModel.send(HotUiIntent.RefreshThreadList("all")) },
+                                    onClick = { if (currentTabCode != "all" || failed) viewModel.send(HotUiIntent.RefreshThreadList("all")) },
                                     label = { Text(stringResource(R.string.tab_all_hot_thread)) },
                                 )
                                 tabList.forEach { tab ->
                                     val code = tab.get { tabCode }
                                     FilterChip(
                                         selected = currentTabCode == code,
-                                        onClick = { viewModel.send(HotUiIntent.RefreshThreadList(code)) },
+                                        onClick = { if (currentTabCode != code || failed) viewModel.send(HotUiIntent.RefreshThreadList(code)) },
                                         label = { Text(tab.get { tabName }) },
                                     )
                                 }
@@ -217,7 +231,7 @@ fun HotPage(
                 if (isLoadingThreadList) {
                     items(10) { ThreadListItemPlaceholder() }
                 } else {
-                    if (visibleThreads.isEmpty()) item { FilteredPageNotice() }
+                    if (threadList.isNotEmpty() && visibleThreads.isEmpty()) item { FilteredPageNotice() }
                     itemsIndexed(
                         items = visibleThreads,
                         key = { _, item -> "Thread_${item.get { threadId }}" }
@@ -268,6 +282,19 @@ fun HotPage(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+            }
+            if (!isLoading && !isLoadingThreadList && threadList.isEmpty()) {
+                item {
+                    Container {
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            Text(stringResource(if (failed) R.string.hot_threads_load_error else R.string.hot_threads_empty))
+                            if (failed) TextButton(onClick = {
+                                if (currentTabCode == "all") viewModel.send(HotUiIntent.Load)
+                                else viewModel.send(HotUiIntent.RefreshThreadList(currentTabCode))
+                            }) { Text(stringResource(R.string.button_retry)) }
                         }
                     }
                 }

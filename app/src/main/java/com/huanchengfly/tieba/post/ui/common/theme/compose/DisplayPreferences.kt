@@ -27,7 +27,6 @@ internal data class DisplayPreferences(
     val dynamicColor: Boolean = false,
     val toolbarPrimaryColor: Boolean = false,
     val customDarkStatusIcons: Boolean = false,
-    val darkerStatusBar: Boolean = true,
     val hideBlockedContent: Boolean = false,
     val hideMedia: Boolean = false,
     val darkenImages: Boolean = true,
@@ -42,7 +41,6 @@ private val translucentThemeKey = intPreferencesKey("translucent_background_them
 private val dynamicColorKey = booleanPreferencesKey("useDynamicColorTheme")
 private val customDarkStatusIconsKey = booleanPreferencesKey("custom_status_bar_font_dark")
 private val toolbarPrimaryKey = booleanPreferencesKey("custom_toolbar_primary_color")
-private val darkerStatusBarKey = booleanPreferencesKey("status_bar_darker")
 private val hideBlockedKey = booleanPreferencesKey("hideBlockedContent")
 private val hideMediaKey = booleanPreferencesKey("hideMedia")
 private val darkenImagesKey = booleanPreferencesKey("imageDarkenWhenNightMode")
@@ -62,7 +60,6 @@ internal fun rememberDisplayPreferences(): State<DisplayPreferences> {
                 dynamicColor = it[dynamicColorKey] ?: false,
                 customDarkStatusIcons = it[customDarkStatusIconsKey] ?: false,
                 toolbarPrimaryColor = it[toolbarPrimaryKey] ?: false,
-                darkerStatusBar = it[darkerStatusBarKey] ?: true,
                 hideBlockedContent = it[hideBlockedKey] ?: false,
                 hideMedia = it[hideMediaKey] ?: false,
                 darkenImages = it[darkenImagesKey] ?: true,
