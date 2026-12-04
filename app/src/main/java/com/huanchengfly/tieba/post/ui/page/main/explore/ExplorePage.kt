@@ -4,6 +4,7 @@ package com.huanchengfly.tieba.post.ui.page.main.explore
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
@@ -16,6 +17,11 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -35,6 +41,9 @@ import com.huanchengfly.tieba.post.ui.page.destinations.LoginPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.SearchPageDestination
 import com.huanchengfly.tieba.post.ui.page.main.explore.concern.ConcernPage
 import com.huanchengfly.tieba.post.ui.page.main.explore.hot.HotPage
+import com.huanchengfly.tieba.post.ui.page.main.groups.ForumGroupFeed
+import com.huanchengfly.tieba.post.ui.page.main.groups.ForumGroupSelector
+import com.huanchengfly.tieba.post.ui.page.main.groups.ForumGroups
 import com.huanchengfly.tieba.post.ui.page.main.explore.personalized.PersonalizedPage
 import com.huanchengfly.tieba.post.ui.page.thread.tabs.ThreadTabsButton
 import com.huanchengfly.tieba.post.ui.widgets.compose.ActionItem
@@ -99,7 +108,7 @@ fun ExplorePage() {
             ExplorePageItem(
                 "concern",
                 { Text(stringResource(R.string.title_concern)) },
-                { if (LocalAccount.current == null) FeedLoginPrompt() else ConcernPage() }
+                { FollowingTab() }
             ),
             ExplorePageItem(
                 "personalized",
@@ -165,5 +174,23 @@ private fun FeedLoginPrompt() {
         Button(onClick = { navigator.navigate(LoginPageDestination) }) {
             Text(stringResource(R.string.feed_following_guest))
         }
+    }
+}
+
+@Composable
+private fun FollowingTab() {
+    val accountId = LocalAccount.current?.uid
+    if (accountId == null) {
+        FeedLoginPrompt()
+        return
+    }
+
+    val groups = ForumGroups.observe(accountId)
+    var selectedId by rememberSaveable(accountId) { mutableStateOf<String?>(null) }
+    val group = groups.firstOrNull { it.id == selectedId }
+    Column(Modifier.fillMaxSize()) {
+        ForumGroupSelector(groups, group?.id, onSelect = { selectedId = it })
+        if (group == null) ConcernPage()
+        else key(accountId, group.id, group.forums) { ForumGroupFeed(accountId, group) }
     }
 }

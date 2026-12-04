@@ -2,6 +2,7 @@ package com.huanchengfly.tieba.post.ui.page.main.home
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
+import com.huanchengfly.tieba.post.App
 import com.huanchengfly.tieba.post.api.TiebaApi
 import com.huanchengfly.tieba.post.api.models.CommonResponse
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
@@ -16,9 +17,11 @@ import com.huanchengfly.tieba.post.models.database.History
 import com.huanchengfly.tieba.post.models.database.TopForum
 import com.huanchengfly.tieba.post.utils.AccountUtil
 import com.huanchengfly.tieba.post.utils.HistoryUtil
+import com.huanchengfly.tieba.post.ui.page.main.groups.ForumGroups
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -123,13 +126,25 @@ class HomeViewModel : BaseViewModel<HomeUiIntent, HomePartialChange, HomeUiState
             }.flowOn(Dispatchers.IO)
                 .catch { emit(HomePartialChange.TopForums.Add.Failure(it.getErrorMessage())) }
 
-        private fun HomeUiIntent.Unfollow.toPartialChangeFlow() =
-            TiebaApi.getInstance()
-                .unlikeForumFlow(forumId, forumName, AccountUtil.getLoginInfo()!!.tbs)
+        private fun HomeUiIntent.Unfollow.toPartialChangeFlow(): Flow<HomePartialChange.Unfollow> {
+            val account = AccountUtil.getLoginInfo() ?: return flowOf()
+            return TiebaApi.getInstance()
+                .unlikeForumFlow(forumId, forumName, account.tbs)
                 .map<CommonResponse, HomePartialChange.Unfollow> {
+                    if (it.errorCode != 0) throw IllegalStateException(it.errorMsg)
+                    forumId.toLongOrNull()?.let { id ->
+                        try {
+                            ForumGroups.removeForum(App.INSTANCE, account.uid, id)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            // The server unfollow succeeded independently of the local group.
+                        }
+                    }
                     HomePartialChange.Unfollow.Success(forumId)
                 }
                 .catch { emit(HomePartialChange.Unfollow.Failure(it.getErrorMessage())) }
+        }
 
         private fun HomeUiIntent.ToggleHistory.toPartialChangeFlow() =
             flowOf(HomePartialChange.ToggleHistory(!currentExpand))

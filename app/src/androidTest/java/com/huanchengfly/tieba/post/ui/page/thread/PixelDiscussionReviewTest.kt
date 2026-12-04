@@ -3,7 +3,10 @@ package com.huanchengfly.tieba.post.ui.page.thread
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.setContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -13,6 +16,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +53,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.dp
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.huanchengfly.tieba.post.MainActivityV2
@@ -60,6 +67,9 @@ import com.huanchengfly.tieba.post.arch.BaseComposeActivity.Companion.LocalWindo
 import com.huanchengfly.tieba.post.arch.wrapImmutable
 import com.huanchengfly.tieba.post.ui.capturePhoneReview
 import com.huanchengfly.tieba.post.ui.common.PicContentRender
+import com.huanchengfly.tieba.post.ui.common.ProvideBackDispatcher
+import com.huanchengfly.tieba.post.ui.common.threadReturnEnter
+import com.huanchengfly.tieba.post.ui.common.threadReturnExit
 import com.huanchengfly.tieba.post.ui.common.theme.compose.TiebaLiteTheme
 import com.huanchengfly.tieba.post.ui.common.windowsizeclass.calculateWindowSizeClass
 import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
@@ -106,7 +116,6 @@ class PixelDiscussionReviewTest {
                         authorId = null,
                         onOpen = {},
                         onBack = { exits++ },
-                        confirmBack = true,
                         modifier = Modifier.fillMaxSize().testTag("thread-swipe-area"),
                     ) {
                         Box(Modifier.fillMaxSize().testTag("thread-swipe-content"))
@@ -128,6 +137,66 @@ class PixelDiscussionReviewTest {
         compose.runOnIdle { assertTrue(exits == 0) }
         swipe.performTouchInput { swipeRight(startX = width * 0.23f, endX = width * 0.75f) }
         compose.runOnIdle { assertTrue(exits == 1) }
+    }
+
+    @Test fun swipingBackRevealsThePreviousDestinationBeforeRelease() {
+        val activity = compose.activity
+        compose.runOnUiThread {
+            activity.setContent {
+                TiebaLiteTheme {
+                    ProvideBackDispatcher(predictive = false) {
+                        val nav = rememberNavController()
+                        val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+                        NavHost(
+                            nav, startDestination = "feed",
+                            modifier = Modifier.fillMaxSize().testTag("return-viewport"),
+                            enterTransition = { EnterTransition.None },
+                            exitTransition = { ExitTransition.None },
+                            popEnterTransition = { threadReturnEnter() },
+                            popExitTransition = { threadReturnExit() },
+                        ) {
+                            composable("feed") {
+                                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primaryContainer)
+                                    .testTag("previous-feed")) {
+                                    Button(onClick = { nav.navigate("post") }) { Text("打开帖子") }
+                                }
+                            }
+                            composable("post") {
+                                ThreadAuthorSwipeArea(
+                                    authorId = null, onOpen = {}, onBack = { nav.navigateUp() },
+                                    backDispatcher = dispatcher,
+                                ) {
+                                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
+                                        .testTag("current-post"))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        compose.onNodeWithText("打开帖子").performClick()
+        val viewport = compose.onNodeWithTag("return-viewport")
+        val post = compose.onNodeWithTag("current-post")
+        val previous = compose.onNodeWithTag("previous-feed")
+        val atRest = post.fetchSemanticsNode().boundsInRoot.left
+        previous.assertDoesNotExist()
+        viewport.performTouchInput {
+            down(Offset(width * 0.22f, height * 0.54f))
+            moveTo(Offset(width * 0.57f, height * 0.54f))
+        }
+        previous.assertIsDisplayed()
+        val movedPost = post.fetchSemanticsNode().boundsInRoot
+        assertTrue(movedPost.left > atRest + 8f)
+        assertTrue(previous.fetchSemanticsNode().boundsInRoot.right >= movedPost.left)
+        compose.capturePhoneReview("thread-return-preview")
+        viewport.performTouchInput { cancel() }
+        previous.assertDoesNotExist()
+        assertTrue(abs(post.fetchSemanticsNode().boundsInRoot.left - atRest) < 1f)
+        viewport.performTouchInput { swipeRight(startX = width * 0.23f, endX = width * 0.75f) }
+        previous.assertIsDisplayed()
+        post.assertDoesNotExist()
     }
 
     @Test fun reviewThreadFiltersAndOpenNestedReplies() {

@@ -3,7 +3,8 @@
 package com.huanchengfly.tieba.post.ui.page.thread
 
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.tween
+import androidx.activity.BackEventCompat
+import androidx.activity.OnBackPressedDispatcher
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -29,9 +30,12 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -53,6 +57,7 @@ internal fun ThreadAuthorSwipeArea(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     confirmBack: Boolean = false,
+    backDispatcher: OnBackPressedDispatcher? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     if (authorId == null && onBack == null) {
@@ -63,29 +68,20 @@ internal fun ThreadAuthorSwipeArea(
     var progress by remember { mutableFloatStateOf(0f) }
     var backOffset by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
-    var exitWidth by remember { mutableFloatStateOf(0f) }
+    val coordinates = remember { SwipeCoordinates() }
+    val dispatcher = backDispatcher.takeUnless { confirmBack }
     val showAffordance by remember { derivedStateOf { progress > 0f } }
     val open by rememberUpdatedState(onOpen)
     val back by rememberUpdatedState(onBack)
-    val confirm by rememberUpdatedState(confirmBack)
+    val needsConfirmation by rememberUpdatedState(confirmBack)
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val systemGestures = WindowInsets.systemGestures
     val leftInset = maxOf(with(density) { 24.dp.toPx() }, systemGestures.getLeft(density, layoutDirection).toFloat())
     val rightInset = maxOf(with(density) { 24.dp.toPx() }, systemGestures.getRight(density, layoutDirection).toFloat())
     val motion = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
-    LaunchedEffect(dragging, exitWidth) {
+    LaunchedEffect(dragging) {
         if (dragging) return@LaunchedEffect
-        if (exitWidth > 0f) {
-            if (!confirm) {
-                animate(backOffset, exitWidth, animationSpec = tween(140)) { value, _ -> backOffset = value }
-                back?.invoke()
-                return@LaunchedEffect
-            }
-            back?.invoke()
-            exitWidth = 0f
-            return@LaunchedEffect
-        }
         if (progress > 0f) animate(progress, 0f, animationSpec = motion) { value, _ ->
             progress = value.coerceIn(0f, 1f)
         }
@@ -94,49 +90,74 @@ internal fun ThreadAuthorSwipeArea(
         }
     }
 
-    Box(modifier.clipToBounds().pointerInput(authorId, onBack != null, leftInset, rightInset) {
-        val authorThreshold = 64.dp.toPx()
-        val backThreshold = 88.dp.toPx()
-        val slop = viewConfiguration.touchSlop
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
-            if (exitWidth > 0f) return@awaitEachGesture
-            val start = down.position.x
-            val fromLeft = back != null && start in leftInset..(size.width * .45f)
-            val fromRight = authorId != null && start in (size.width * .55f)..(size.width - rightInset)
-            if (!fromLeft && !fromRight) return@awaitEachGesture
-            val threshold = if (fromLeft) backThreshold else authorThreshold
-            var captured = false
-            try {
-                while (true) {
-                    val change = awaitPointerEvent().changes.singleOrNull()?.takeIf { it.id == down.id } ?: break
-                    if (change.isConsumed) break
-                    val delta = if (fromLeft) change.position.x - start else start - change.position.x
-                    val vertical = abs(change.position.y - down.position.y)
-                    if (!captured && (delta < -slop || vertical > slop && vertical >= delta)) break
-                    if (!change.pressed) {
-                        if (captured && delta >= threshold && delta >= vertical * 1.25f) {
-                            change.consume()
-                            if (fromLeft) exitWidth = size.width.toFloat()
-                            else if (authorId != null) open(authorId)
+    val gestures = Modifier.clipToBounds()
+        .onGloballyPositioned { coordinates.value = it }
+        .pointerInput(authorId, onBack != null, dispatcher, leftInset, rightInset) {
+            val authorThreshold = 64.dp.toPx()
+            val backThreshold = 88.dp.toPx()
+            val slop = viewConfiguration.touchSlop
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val start = down.position.x
+                val fromLeft = back != null && start in leftInset..(size.width * .45f)
+                val fromRight = authorId != null && start in (size.width * .55f)..(size.width - rightInset)
+                if (!fromLeft && !fromRight) return@awaitEachGesture
+                val threshold = if (fromLeft) backThreshold else authorThreshold
+                val downInRoot = coordinates.inRoot(down.position)
+                // Dispatch to the same NavHost used by Android's back gesture so its previous
+                // entry is already composed and seeking when the drag reveals it.
+                val predictive = dispatcher?.takeIf { fromLeft && it.hasEnabledCallbacks() }
+                var captured = false
+                var committed = false
+                try {
+                    while (true) {
+                        val change = awaitPointerEvent().changes.singleOrNull()?.takeIf { it.id == down.id } ?: break
+                        if (change.isConsumed) break
+                        val location = coordinates.inRoot(change.position)
+                        val delta = (location.x - downInRoot.x) * if (fromLeft) 1f else -1f
+                        val vertical = abs(location.y - downInRoot.y)
+                        if (!captured && (delta < -slop || vertical > slop && vertical >= delta)) break
+                        if (!change.pressed) {
+                            if (captured && delta >= threshold && delta >= vertical * 1.25f) {
+                                change.consume()
+                                committed = true
+                                when {
+                                    predictive != null -> predictive.onBackPressed()
+                                    fromLeft -> back?.invoke()
+                                    authorId != null -> open(authorId)
+                                }
+                            }
+                            break
                         }
-                        break
+                        if (!captured && delta > slop && delta > vertical * 1.25f) {
+                            captured = true
+                            dragging = true
+                            predictive?.dispatchOnBackStarted(BackEventCompat(
+                                downInRoot.x, downInRoot.y, 0f, BackEventCompat.EDGE_LEFT,
+                            ))
+                        }
+                        if (captured) {
+                            when {
+                                predictive != null -> predictive.dispatchOnBackProgressed(BackEventCompat(
+                                    location.x, location.y, (delta / size.width).coerceIn(0f, .95f),
+                                    BackEventCompat.EDGE_LEFT,
+                                ))
+                                fromLeft && !needsConfirmation -> backOffset = delta.coerceIn(0f, size.width * .25f)
+                                fromLeft -> Unit
+                                else -> progress = (delta / threshold).coerceIn(0f, 1f)
+                            }
+                            change.consume()
+                        }
                     }
-                    if (!captured && delta > slop && delta > vertical * 1.25f) {
-                        captured = true
-                        dragging = true
-                    }
+                } finally {
                     if (captured) {
-                        if (fromLeft) backOffset = delta.coerceAtLeast(0f)
-                        else progress = (delta / threshold).coerceIn(0f, 1f)
-                        change.consume()
+                        if (!committed) predictive?.dispatchOnBackCancelled()
+                        dragging = false
                     }
                 }
-            } finally {
-                if (captured) dragging = false
             }
         }
-    }) {
+    Box(modifier.then(gestures)) {
         Box(Modifier.fillMaxSize().graphicsLayer {
             translationX = backOffset - progress * 32.dp.toPx()
         }, content = content)
@@ -157,4 +178,11 @@ internal fun ThreadAuthorSwipeArea(
             }
         }
     }
+}
+
+private class SwipeCoordinates {
+    var value: LayoutCoordinates? = null
+
+    fun inRoot(position: Offset): Offset =
+        value?.takeIf { it.isAttached }?.localToRoot(position) ?: position
 }

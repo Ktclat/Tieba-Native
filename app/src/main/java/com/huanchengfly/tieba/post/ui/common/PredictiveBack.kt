@@ -5,11 +5,17 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.navigation.NavBackStackEntry
 
 internal val PredictiveBackKey = booleanPreferencesKey("predictiveBack")
 
@@ -56,3 +62,9 @@ internal fun ProvideBackDispatcher(predictive: Boolean, content: @Composable () 
         content = content,
     )
 }
+
+internal fun AnimatedContentTransitionScope<NavBackStackEntry>.threadReturnEnter(): EnterTransition =
+    slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(240, easing = LinearEasing)) { it / 4 }
+
+internal fun AnimatedContentTransitionScope<NavBackStackEntry>.threadReturnExit(): ExitTransition =
+    slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(240, easing = LinearEasing))

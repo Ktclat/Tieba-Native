@@ -2,6 +2,8 @@
 
 package com.huanchengfly.tieba.post.ui.page.thread
 
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -95,6 +97,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEach
+import com.huanchengfly.tieba.post.LocalDestination
+import com.huanchengfly.tieba.post.LocalNavController
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.collectPreferenceAsState
 import com.huanchengfly.tieba.post.dataStore
@@ -1010,12 +1014,17 @@ fun ThreadPage(
     val swipeToAuthor by context.dataStore.collectPreferenceAsState(ThreadAuthorSwipeKey, true)
     val topicAuthorId = threadAuthorId(firstPost?.get(), topic, author?.get())
     val actionScroll = rememberThreadActionScroll(threadId)
+    val backDispatcher = if (
+        LocalDestination.current?.baseRoute == ThreadPageDestination.baseRoute &&
+        LocalNavController.current.previousBackStackEntry != null
+    ) LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher else null
     ProvideNavigator(navigator = navigator) {
         ThreadAuthorSwipeArea(
             authorId = topicAuthorId.takeIf { swipeToAuthor && !menuOpen },
             onOpen = { navigator.navigate(UserProfilePageDestination(it)) },
             onBack = if (!menuOpen && !findOpen && markBeforeBack == null) ::leaveThread else null,
             confirmBack = isCollected,
+            backDispatcher = backDispatcher,
             modifier = Modifier.fillMaxSize(),
         ) {
             MyScaffold(

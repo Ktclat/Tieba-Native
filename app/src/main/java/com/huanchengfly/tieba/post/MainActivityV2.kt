@@ -68,6 +68,8 @@ import com.huanchengfly.tieba.post.services.NotifyJobService
 import com.huanchengfly.tieba.post.ui.common.LocalContentBlockRules
 import com.huanchengfly.tieba.post.ui.common.PredictiveBackKey
 import com.huanchengfly.tieba.post.ui.common.ProvideBackDispatcher
+import com.huanchengfly.tieba.post.ui.common.threadReturnEnter
+import com.huanchengfly.tieba.post.ui.common.threadReturnExit
 import com.huanchengfly.tieba.post.utils.LocalBlockRuleStore
 import com.huanchengfly.tieba.post.ui.common.theme.compose.LocalAppThemeName
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
@@ -477,12 +479,18 @@ class MainActivityV2 : BaseComposeActivity() {
                             // Adjacent pages share the same distance and timing, including when
                             // AndroidX seeks the transition backwards after a cancelled gesture.
                             popEnterTransition = {
-                                if (predictiveBack.value) slideIntoContainer(SlideDirection.End, tween(240, easing = LinearEasing))
-                                else fadeIn(tween(140, delayMillis = 70))
+                                if (initialState.destination.route == ThreadPageDestination.route) {
+                                    threadReturnEnter()
+                                } else if (predictiveBack.value) {
+                                    slideIntoContainer(SlideDirection.End, tween(240, easing = LinearEasing))
+                                } else fadeIn(tween(140, delayMillis = 70))
                             },
                             popExitTransition = {
-                                if (predictiveBack.value) slideOutOfContainer(SlideDirection.End, tween(240, easing = LinearEasing))
-                                else fadeOut(tween(70))
+                                if (initialState.destination.route == ThreadPageDestination.route) {
+                                    threadReturnExit()
+                                } else if (predictiveBack.value) {
+                                    slideOutOfContainer(SlideDirection.End, tween(240, easing = LinearEasing))
+                                } else fadeOut(tween(70))
                             },
                         )
                     }

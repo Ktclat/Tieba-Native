@@ -80,6 +80,11 @@ import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.LoginPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.SearchPageDestination
+import com.huanchengfly.tieba.post.ui.page.main.groups.ForumGroupSelector
+import com.huanchengfly.tieba.post.ui.page.main.groups.ForumGroups
+import com.huanchengfly.tieba.post.ui.page.main.groups.GroupForum
+import com.huanchengfly.tieba.post.ui.page.main.groups.ManageForumGroups
+import com.huanchengfly.tieba.post.toastShort
 import com.huanchengfly.tieba.post.ui.page.thread.tabs.ThreadTabsButton
 import com.huanchengfly.tieba.post.ui.widgets.compose.ActionItem
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
@@ -100,6 +105,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.rememberMenuState
 import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
 import com.huanchengfly.tieba.post.utils.TiebaUtil
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private val ListSingleKey = booleanPreferencesKey("listSingle")
@@ -269,16 +275,52 @@ fun HomePage(
     val error = state.error
     val isLoggedIn = account != null
     val isEmpty = forums.isEmpty()
-    val hasTopForum = topForums.isNotEmpty()
+    val groups = ForumGroups.observe(accountId)
+    var selectedGroupId by rememberSaveable(accountId) { mutableStateOf<String?>(null) }
+    var manageGroups by rememberSaveable(accountId) { mutableStateOf(false) }
+    val selectedGroup = groups.firstOrNull { it.id == selectedGroupId }
+    val groupForumIds = remember(selectedGroup) { selectedGroup?.forums?.map { it.id }?.toSet() }
+    val displayedForums = remember(forums, groupForumIds) {
+        if (groupForumIds == null) forums else forums.filter { it.forumId.toLongOrNull() in groupForumIds }
+    }
+    val hasTopForum = selectedGroup == null && topForums.isNotEmpty()
     val preferences = context.dataStore
     val scope = rememberCoroutineScope()
     val historyEnabled by preferences.collectPreferenceAsState(
         ShowHistoryForumKey, defaultValue = true, initialValue = false,
     )
-    val showHistoryForum = historyEnabled && historyForums.isNotEmpty()
+    val showHistoryForum = selectedGroup == null && historyEnabled && historyForums.isNotEmpty()
     val listSingle by preferences.collectPreferenceAsState(ListSingleKey, defaultValue = false)
     val isError = error != null
     val gridCells = remember(listSingle) { if (listSingle) GridCells.Fixed(1) else GridCells.Adaptive(180.dp) }
+    if (accountId != null && manageGroups) {
+        val available = remember(forums) {
+            forums.mapNotNull { item ->
+                item.forumId.toLongOrNull()?.takeIf { it > 0L }?.let { GroupForum(it, item.forumName) }
+            }
+        }
+        fun editGroups(write: suspend () -> Unit) {
+            scope.launch {
+                try {
+                    write()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    context.toastShort(R.string.forum_group_save_failed)
+                }
+            }
+        }
+        ManageForumGroups(
+            groups = groups, available = available,
+            onSave = { id, name, members ->
+                editGroups { ForumGroups.save(context, accountId, id, name, members) }
+            },
+            onDelete = { id ->
+                editGroups { ForumGroups.delete(context, accountId, id) }
+            },
+            onDismiss = { manageGroups = false },
+        )
+    }
 
     val active = LocalShouldLoad.current
     val signProgress by ForumSignStatus.progress.collectAsStateWithLifecycle()
@@ -372,6 +414,12 @@ fun HomePage(
                             preferences.edit { it[ListSingleKey] = !(it[ListSingleKey] ?: false) }
                         }
                     }
+                    if (accountId != null) {
+                        ActionItem(
+                            icon = ImageVector.vectorResource(R.drawable.ms_dashboard_customize),
+                            contentDescription = stringResource(R.string.forum_groups_manage),
+                        ) { manageGroups = true }
+                    }
                     ThreadTabsButton(navigator)
                 }
             )
@@ -388,8 +436,9 @@ fun HomePage(
                 SearchBox(modifier = Modifier.padding(bottom = 4.dp)) {
                     navigator.navigate(SearchPageDestination)
                 }
+                ForumGroupSelector(groups, selectedGroup?.id, onSelect = { selectedGroupId = it })
                 StateScreen(
-                    isEmpty = isEmpty,
+                    isEmpty = isEmpty && selectedGroup == null,
                     isError = isError,
                     isLoading = isLoading,
                     modifier = Modifier
@@ -504,8 +553,13 @@ fun HomePage(
                                 }
                             }
                         }
+                        if (selectedGroup != null && displayedForums.isEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                Text(stringResource(R.string.forum_group_no_forums), Modifier.padding(16.dp))
+                            }
+                        }
                         items(
-                            items = forums,
+                            items = displayedForums,
                             contentType = { "forum" },
                             key = { it.forumId }
                         ) { item ->

@@ -631,4 +631,21 @@
     <string name="received_likes_reply">赞了你的回复</string>
     <string name="received_likes_deleted">原内容已删除</string>
     <string name="received_likes_user">贴吧用户</string>
+    <string name="forum_groups_manage">管理吧组</string>
+    <string name="forum_groups_empty">建一个吧组，把常逛的吧放在一起。</string>
+    <string name="forum_group_count">%1$d 个吧</string>
+    <string name="forum_group_new">新建吧组</string>
+    <string name="forum_group_edit">编辑吧组</string>
+    <string name="forum_group_name">分组名称</string>
+    <string name="forum_group_search">搜索关注的吧</string>
+    <string name="forum_group_no_matches">没有匹配的吧</string>
+    <string name="forum_group_delete">删除吧组</string>
+    <string name="forum_group_delete_confirm">删除这个吧组？</string>
+    <string name="forum_group_save">保存</string>
+    <string name="forum_group_save_failed">无法保存吧组，请重试</string>
+    <string name="forum_group_no_forums">这个吧组还没有贴吧</string>
+    <string name="forum_group_no_posts">这个吧组暂无帖子可显示</string>
+    <string name="forum_group_load_error">有 %1$d 个吧的帖子未能加载</string>
+    <string name="forum_group_load_more">加载更多帖子</string>
+    <string name="forum_group_action_failed">操作失败，请重试</string>
 </resources>
