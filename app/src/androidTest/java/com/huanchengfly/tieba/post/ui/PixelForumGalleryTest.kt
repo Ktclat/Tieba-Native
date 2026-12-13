@@ -52,6 +52,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
@@ -286,11 +287,12 @@ class PixelForumGalleryTest {
             topic_desc = "分享适合周末的步道，以及途中拍下的风景。",
             discuss_num = 128L, topic_tag = 2,
         )
+        val threadTitle = "北岸步道沿线照片"
         val details = TopicDetailDataBean(
             topicInfo = TopicInfoBean(name = topic.topic_name, description = topic.topic_desc, discussionCount = topic.discuss_num),
             relatedForums = listOf(TopicForumBean("徒步")),
             relatedThreads = TopicThreadListBean(listOf(TopicThreadEntryBean(
-                TopicThreadBean(id = 90L, title = "北岸步道沿线照片", forumName = "徒步", summary = "靠近溪谷的一段缓坡。", replyCount = 32),
+                TopicThreadBean(id = 90L, title = threadTitle, forumName = "徒步", summary = "靠近溪谷的一段缓坡。", replyCount = 32),
             ))),
             hasMore = true,
         )
@@ -313,8 +315,10 @@ class PixelForumGalleryTest {
         tapText(topic.topic_name)
         compose.onNodeWithText("话题详情").assertIsDisplayed()
         capture("topic-detail")
-        tapText("徒步")
-        tapText("北岸步道沿线照片")
+        // The post card includes the same forum name in its byline.
+        compose.onNode(hasClickAction() and hasText("徒步") and !hasText(threadTitle))
+            .assertIsDisplayed().performTouchInput { click() }
+        tapText(threadTitle)
         assertEquals("徒步", forum)
         assertEquals(90L, thread)
     }
