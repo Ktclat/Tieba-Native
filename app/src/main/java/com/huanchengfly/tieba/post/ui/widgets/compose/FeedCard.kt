@@ -752,12 +752,13 @@ fun FeedCard(
             }
         },
         content = {
+            val preview = remember(item) { item.get { abstractText } }
             ThreadContent(
                 title = item.get { title },
-                abstractText = item.get { abstractText },
+                abstractText = preview,
                 tabName = item.get { tabName },
                 showTitle = item.get { isNoTitle != 1 && title.isNotBlank() },
-                showAbstract = item.get { abstractText.isNotBlank() },
+                showAbstract = preview.isNotBlank(),
                 isGood = item.get { isGood == 1 },
             )
 

@@ -51,6 +51,7 @@ import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.api.models.TopicDetailDataBean
 import com.huanchengfly.tieba.post.api.retrofit.RetrofitTiebaApi
 import com.huanchengfly.tieba.post.ui.common.LocalContentBlockRules
+import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.WebViewPageDestination
@@ -157,6 +158,7 @@ fun HotTopicDetailPage(
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(topicId, topicName) { viewModel.start(topicId, topicName) }
     HotTopicDetailContent(
+        navigator = navigator,
         topicName = topicName,
         topicDescription = topicDescription,
         topicImage = topicImage,
@@ -179,6 +181,7 @@ fun HotTopicDetailPage(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun HotTopicDetailContent(
+    navigator: DestinationsNavigator,
     topicName: String,
     topicDescription: String,
     topicImage: String,
@@ -192,7 +195,7 @@ internal fun HotTopicDetailContent(
     onOpenAuthor: (Long) -> Unit = {},
     onShare: ((TopicThreadBean) -> Unit)? = null,
     onAgree: ((TopicThreadBean) -> Unit)? = null,
-) {
+) = ProvideNavigator(navigator) {
     val info = state.details?.topicInfo
     val rules = LocalContentBlockRules.current
     val forums = state.details?.relatedForums.orEmpty()

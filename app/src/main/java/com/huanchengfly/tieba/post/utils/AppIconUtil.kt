@@ -95,7 +95,7 @@ object AppIconUtil {
 
     internal fun notificationBranding(context: Context, builder: NotificationCompat.Builder) {
         val appearance = AppIconAppearance.fromPreference(context.appPreferences.appIcon)
-        builder.setSmallIcon(appearance.statusIcon).setLargeIcon(appearance.bitmap(context))
+        builder.setSmallIcon(appearance.statusIcon)
     }
 
     internal fun updateActiveNotifications(context: Context, value: String) {
@@ -103,11 +103,10 @@ object AppIconUtil {
         val appearance = AppIconAppearance.fromPreference(value)
         val active = manager.activeNotifications
         if (active.isEmpty()) return
-        val largeIcon = appearance.bitmap(context)
         for (item in active) {
             val updated = Notification.Builder.recoverBuilder(context, item.notification)
                 .setSmallIcon(Icon.createWithResource(context, appearance.statusIcon))
-                .setLargeIcon(largeIcon)
+                .setLargeIcon(null as Bitmap?)
                 .setOnlyAlertOnce(true)
                 .build()
             manager.notify(item.tag, item.id, updated)

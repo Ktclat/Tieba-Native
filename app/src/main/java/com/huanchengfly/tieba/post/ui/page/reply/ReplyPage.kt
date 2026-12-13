@@ -289,7 +289,7 @@ internal fun ReplyPageContent(
         if (curKeyboardType == type || type == NONE) {
             if (curKeyboardType != NONE) {
                 showKeyboard()
-                closingPanel = true
+                closingPanel = !inline
                 startClosingAnimation = false
             }
             viewModel.send(ReplyUiIntent.SwitchPanel(NONE))
@@ -425,20 +425,14 @@ internal fun ReplyPageContent(
 
     Column(modifier = parentModifier) {
         if (inline) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            if (!replyUserName.isNullOrBlank()) {
                 Text(
-                    if (replyUserName.isNullOrBlank()) stringResource(R.string.title_reply)
-                    else stringResource(R.string.hint_reply, replyUserName),
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium,
+                    stringResource(R.string.hint_reply, replyUserName),
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                IconButton(onClick = onBack, enabled = !isReplying, shapes = IconButtonDefaults.shapes()) {
-                    Icon(ImageVector.vectorResource(R.drawable.ms_close), stringResource(R.string.reply_close_composer))
-                }
             }
         } else {
             TopAppBar(
@@ -471,7 +465,7 @@ internal fun ReplyPageContent(
             )
         }
         Box(
-            modifier = (if (inline) Modifier.heightIn(max = 156.dp) else Modifier.weight(1f))
+            modifier = (if (inline) Modifier.heightIn(max = 104.dp) else Modifier.weight(1f))
                 .fillMaxWidth()
                 .imeNestedScroll(),
         ) {
@@ -510,6 +504,7 @@ internal fun ReplyPageContent(
                                 input.hint = ctx.getString(R.string.post_body_hint)
                             } else if (inline) {
                                 input.hint = ctx.getString(R.string.reply_inline_message)
+                                minLines = 1
                             } else if (postId != null && postId > 0L && !replyUserName.isNullOrBlank()) {
                                 input.hint = ctx.getString(R.string.hint_reply, replyUserName)
                             }
@@ -617,6 +612,12 @@ internal fun ReplyPageContent(
                 }
             }
             Spacer(modifier = Modifier.weight(1f))
+            if (inline) {
+                IconButton(onClick = onBack, enabled = !isReplying, shapes = IconButtonDefaults.shapes()) {
+                    Icon(ImageVector.vectorResource(R.drawable.ms_close), stringResource(R.string.reply_close_composer))
+                }
+            }
+
             if (isReplying) {
                 LoadingIndicator(
                     modifier = Modifier.size(24.dp),

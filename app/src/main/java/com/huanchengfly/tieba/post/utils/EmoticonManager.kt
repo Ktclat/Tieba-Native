@@ -41,6 +41,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.lang.ref.WeakReference
+import java.util.concurrent.ConcurrentHashMap
 
 @Composable
 fun calcLineHeightPx(style: TextStyle): Int {
@@ -120,16 +121,19 @@ object EmoticonManager {
         "三道杠" to "image_emoticon84",
     )
 
-    private var contextRef: WeakReference<Context>? = null
-    private val emoticonIds: MutableList<String> = mutableListOf()
-    private val emoticonMapping: MutableMap<String, String> = mutableMapOf()
-    private val drawableCache: MutableMap<String, Drawable> = mutableMapOf()
+    @Volatile private var contextRef: WeakReference<Context>? = null
+    private val catalogueLock = Any()
+    private val emoticonIds = linkedSetOf<String>()
+    private val emoticonMapping = linkedMapOf<String, String>()
+    private val drawableCache = ConcurrentHashMap<String, Drawable>()
     private val coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.IO)
 
     fun getEmoticonInlineContent(
         sizePx: Float
     ): Map<String, InlineTextContent> {
-        return emoticonIds.associate { id ->
+        val catalogue = catalogueSnapshot()
+        val namesById = catalogue.mapping.entries.associate { (name, id) -> id to name }
+        return catalogue.ids.associate { id ->
             "Emoticon#$id" to InlineTextContent(
                 placeholder = Placeholder(
                     sizePx.pxToSp().sp,
@@ -141,7 +145,7 @@ object EmoticonManager {
                         imageUri = rememberEmoticonUri(id = id),
                         contentDescription = stringResource(
                             id = R.string.emoticon,
-                            getEmoticonNameById(id) ?: ""
+                            namesById[id].orEmpty()
                         ),
                         modifier = Modifier.size(sizePx.pxToDp().dp)
                     )
@@ -153,23 +157,15 @@ object EmoticonManager {
     fun init(context: Context) {
         contextRef = WeakReference(context)
         val emoticonCache = getEmoticonDataCache()
-        if (emoticonCache.ids.isEmpty()) {
-            for (i in 1..50) {
-                emoticonIds.add("image_emoticon$i")
+        synchronized(catalogueLock) {
+            if (emoticonCache.ids.isEmpty()) {
+                for (i in (1..50) + (61..101) + (125..137)) {
+                    emoticonIds.add("image_emoticon$i")
+                }
+            } else {
+                emoticonIds.addAll(emoticonCache.ids)
             }
-            for (i in 61..101) {
-                emoticonIds.add("image_emoticon$i")
-            }
-            for (i in 125..137) {
-                emoticonIds.add("image_emoticon$i")
-            }
-        } else {
-            emoticonIds.addAll(emoticonCache.ids)
-        }
-        if (emoticonCache.mapping.isEmpty()) {
-            emoticonMapping.putAll(DEFAULT_EMOTICON_MAPPING)
-        } else {
-            emoticonMapping.putAll(emoticonCache.mapping)
+            emoticonMapping.putAll(emoticonCache.mapping.ifEmpty { DEFAULT_EMOTICON_MAPPING })
         }
         updateCache()
         coroutineScope.launch {
@@ -179,13 +175,18 @@ object EmoticonManager {
         }
     }
 
+    private fun catalogueSnapshot(): EmoticonCache = synchronized(catalogueLock) {
+        EmoticonCache(emoticonIds.toList(), emoticonMapping.toMap())
+    }
+
+    @Synchronized
     private fun updateCache() {
         runCatching {
             val emoticonDataCacheFile = File(getEmoticonCacheDir(), "emoticon_data_cache")
             if (emoticonDataCacheFile.exists() || emoticonDataCacheFile.createNewFile()) {
                 FileUtil.writeFile(
                     emoticonDataCacheFile,
-                    EmoticonCache(emoticonIds, emoticonMapping).toJson(),
+                    catalogueSnapshot().toJson(),
                     false
                 )
             }
@@ -219,25 +220,14 @@ object EmoticonManager {
     }
 
     fun getAllEmoticon(): List<Emoticon> {
-        val available = emoticonIds.toList().mapNotNull { id ->
-            getEmoticonNameById(id)?.let { Emoticon(id, it) }
-        }
-        // The editor can open before the cache has finished loading.
+        val catalogue = catalogueSnapshot()
+        val namesById = catalogue.mapping.entries.associate { (name, id) -> id to name }
+        val available = catalogue.ids.mapNotNull { id -> namesById[id]?.let { Emoticon(id, it) } }
         return available.ifEmpty { DEFAULT_EMOTICON_MAPPING.map { (name, id) -> Emoticon(id, name) } }
     }
 
-    fun getEmoticonIdByName(name: String): String? {
-        return emoticonMapping[name] ?: DEFAULT_EMOTICON_MAPPING[name]
-    }
-
-    private fun getEmoticonNameById(id: String): String? {
-        return emoticonMapping.firstNotNullOfOrNull { (name, emoticonId) ->
-            if (emoticonId == id) {
-                name
-            } else {
-                null
-            }
-        }
+    fun getEmoticonIdByName(name: String): String? = synchronized(catalogueLock) {
+        emoticonMapping[name] ?: DEFAULT_EMOTICON_MAPPING[name]
     }
 
     @SuppressLint("DiscouragedApi")
@@ -249,21 +239,18 @@ object EmoticonManager {
         if (id == null) {
             return null
         }
-        if (drawableCache.containsKey(id)) {
-            return drawableCache[id]
-        }
+        drawableCache[id]?.let { return it }
         val resId = getEmoticonResId(context, id)
         if (resId != 0) {
-            return AppCompatResources.getDrawable(context, resId).also { drawableCache[id] = it!! }
+            return AppCompatResources.getDrawable(context, resId)?.also { drawableCache[id] = it }
         }
         val emoticonFile = getEmoticonFile(id)
         if (!emoticonFile.exists()) {
             return null
         }
-        return BitmapDrawable(
-            getContext().resources,
-            emoticonFile.inputStream()
-        ).also { drawableCache[id] = it }
+        return runCatching {
+            emoticonFile.inputStream().use { BitmapDrawable(getContext().resources, it) }
+        }.getOrNull()?.also { drawableCache[id] = it }
     }
 
     fun getEmoticonUri(context: Context, id: String?): String {
@@ -293,7 +280,7 @@ object EmoticonManager {
     }
 
     private suspend fun fetchEmoticons(context: Context) {
-        emoticonIds.forEach {
+        catalogueSnapshot().ids.forEach {
             val resId = getEmoticonResId(context, it)
             val emoticonFile = getEmoticonFile(it)
             if (resId == 0 && !emoticonFile.exists()) {
@@ -314,14 +301,11 @@ object EmoticonManager {
 
     fun registerEmoticon(id: String, name: String) {
         val realId = if (id == "image_emoticon") "image_emoticon1" else id
-        var changed = false
-        if (!emoticonIds.contains(realId)) {
-            emoticonIds.add(realId)
-            changed = true
-        }
-        if (!emoticonMapping.containsKey(name)) {
-            emoticonMapping[name] = realId
-            changed = true
+        if (realId.isBlank() || name.isBlank()) return
+        val changed = synchronized(catalogueLock) {
+            val addedId = emoticonIds.add(realId)
+            val addedName = emoticonMapping.putIfAbsent(name, realId) == null
+            addedId || addedName
         }
         if (changed) {
             coroutineScope.launch {

@@ -55,7 +55,9 @@ class TopicDetailModelTest {
         assertEquals(528, card.agreeNum)
         assertEquals(1, card.agree?.hasAgree)
         assertEquals(99L, card.media.single().postId)
+        assertEquals("https://example.com/s.jpg", card.media.single().bigPic)
         assertEquals("https://example.com/b.jpg", card.media.single().originPic)
+        assertEquals(1, card.media.single().showOriginalBtn)
     }
 
     @Test fun newTopicFeedSeparatesHeatAndInteractionsAndKeepsNativePostMedia() {

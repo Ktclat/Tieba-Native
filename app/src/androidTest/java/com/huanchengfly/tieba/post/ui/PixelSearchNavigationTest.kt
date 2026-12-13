@@ -301,7 +301,8 @@ class PixelSearchNavigationTest {
         fun waitForNotificationIcon(appearance: AppIconAppearance) {
             compose.waitUntil(8_000) {
                 notifications.activeNotifications.any {
-                    it.id == testId && it.notification.smallIcon.resId == appearance.statusIcon
+                    it.id == testId && it.notification.smallIcon.resId == appearance.statusIcon &&
+                        it.notification.getLargeIcon() == null
                 }
             }
         }

@@ -151,7 +151,7 @@ import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
 import com.huanchengfly.tieba.post.ui.page.user.UserProfileSwipePreview
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyArgs
-import com.huanchengfly.tieba.post.ui.page.reply.InlineReplySheet
+import com.huanchengfly.tieba.post.ui.page.reply.InlineReplyComposer
 import com.huanchengfly.tieba.post.ui.page.reply.hasValidTarget
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
@@ -563,15 +563,7 @@ fun ThreadPage(
         if (args.hasValidTarget) replyTarget = args
         else context.toastShort(R.string.reply_missing_forum)
     }
-    replyTarget?.let { target ->
-        InlineReplySheet(
-            target = target,
-            account = currentAccount,
-            tbs = curTbs.takeIf { user.get { id }.toString() == currentAccount?.uid },
-            onLogin = { navigator.navigate(LoginPageDestination, onlyIfResumed = true) },
-            onDismiss = { replyTarget = null },
-        )
-    }
+
     var waitLoadSuccessAndScrollToFirstReply by remember { mutableStateOf(scrollToReply) }
 
     val lazyListState = key(threadId) { rememberLazyListState() }
@@ -689,7 +681,7 @@ fun ThreadPage(
         if (position == null) navigator.navigateUp() else markBeforeBack = position
     }
     MyBackHandler(
-        enabled = isCollected && !menuOpen,
+        enabled = isCollected && !menuOpen && replyTarget == null,
         currentScreen = ThreadPageDestination,
         onBack = ::leaveThread,
     )
@@ -1066,8 +1058,19 @@ fun ThreadPage(
                         }
                     )
                 },
+                bottomBar = {
+                    replyTarget?.let { target ->
+                        InlineReplyComposer(
+                            target = target,
+                            account = currentAccount,
+                            tbs = curTbs.takeIf { user.get { id }.toString() == currentAccount?.uid },
+                            onLogin = { navigator.navigate(LoginPageDestination, onlyIfResumed = true) },
+                            onDismiss = { replyTarget = null },
+                        )
+                    }
+                },
                 floatingActionButton = {
-                    if (!isEmpty) ThreadFloatingActions(
+                    if (!isEmpty && replyTarget == null) ThreadFloatingActions(
                         scroll = actionScroll,
                         signedIn = currentAccount != null,
                         onClickReply = if (showReplyAction) ({
@@ -1247,7 +1250,8 @@ fun ThreadPage(
                     }
                 }
                 StateScreen(
-                    modifier = Modifier.fillMaxSize().padding(paddingValues).navigationBarsPadding()
+                    modifier = Modifier.fillMaxSize().padding(paddingValues)
+                        .then(if (replyTarget == null) Modifier.navigationBarsPadding() else Modifier)
                         .nestedScroll(actionScroll),
                     isEmpty = isEmpty,
                     isError = isError,
@@ -1297,7 +1301,7 @@ fun ThreadPage(
                             MyLazyColumn(
                                 state = lazyListState,
                                 modifier = Modifier.fillMaxWidth(),
-                                contentPadding = PaddingValues(bottom = threadActionsClearance(showReplyAction, showReturnToTopic = !hideTopAction)),
+                                contentPadding = PaddingValues(bottom = if (replyTarget == null) threadActionsClearance(showReplyAction, showReturnToTopic = !hideTopAction) else 0.dp),
                             ) {
                                 item(key = FirstPostKey, contentType = "thread-topic") {
                                     if (firstPost != null) {

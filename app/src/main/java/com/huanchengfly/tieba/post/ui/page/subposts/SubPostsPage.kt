@@ -60,7 +60,7 @@ import com.huanchengfly.tieba.post.ui.page.destinations.CopyTextDialogPageDestin
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyArgs
-import com.huanchengfly.tieba.post.ui.page.reply.InlineReplySheet
+import com.huanchengfly.tieba.post.ui.page.reply.InlineReplyComposer
 import com.huanchengfly.tieba.post.ui.page.reply.hasValidTarget
 import com.huanchengfly.tieba.post.ui.page.thread.CommentHeader
 import com.huanchengfly.tieba.post.ui.page.thread.CommentDivider
@@ -282,15 +282,7 @@ internal fun SubPostsContent(
         if (args.hasValidTarget) replyTarget = args
         else context.toastShort(R.string.reply_missing_forum)
     }
-    replyTarget?.let { target ->
-        InlineReplySheet(
-            target = target,
-            account = account,
-            tbs = anti?.get { tbs }?.takeIf { viewModel.uiState.value.loadedAccountId == account?.uid },
-            onLogin = { navigator.navigate(LoginPageDestination, onlyIfResumed = true) },
-            onDismiss = { replyTarget = null },
-        )
-    }
+
 
     fun loadMoreReplies() {
         viewModel.send(SubPostsUiIntent.LoadMore(replyForumId, threadId, parentId, page = currentPage + 1))
@@ -311,8 +303,19 @@ internal fun SubPostsContent(
                     navigator.navigate(ThreadPageDestination(forumId = forumId, threadId = threadId, postId = postId))
                 }
             },
+            bottomBar = {
+                replyTarget?.let { target ->
+                    InlineReplyComposer(
+                        target = target,
+                        account = account,
+                        tbs = anti?.get { tbs }?.takeIf { viewModel.uiState.value.loadedAccountId == account?.uid },
+                        onLogin = { navigator.navigate(LoginPageDestination, onlyIfResumed = true) },
+                        onDismiss = { replyTarget = null },
+                    )
+                }
+            },
             floatingActionButton = {
-                if (showReplyAction) ThreadFloatingActions(
+                if (showReplyAction && replyTarget == null) ThreadFloatingActions(
                     signedIn = account != null,
                     scroll = actionScroll,
                     onClickReply = {
@@ -332,14 +335,16 @@ internal fun SubPostsContent(
             }
         ) { paddingValues ->
             LoadMoreLayout(
-                modifier = Modifier.padding(paddingValues).navigationBarsPadding().nestedScroll(actionScroll),
+                modifier = Modifier.padding(paddingValues)
+                    .then(if (replyTarget == null) Modifier.navigationBarsPadding() else Modifier)
+                    .nestedScroll(actionScroll),
                 isLoading = isLoading,
                 onLoadMore = ::loadMoreReplies,
                 loadEnd = !hasMore,
                 lazyListState = lazyListState,
                 isEmpty = visibleReplies.isEmpty() && (post == null || subPosts.isNotEmpty()),
             ) {
-                MyLazyColumn(state = lazyListState, contentPadding = PaddingValues(bottom = threadActionsClearance(showReplyAction))) {
+                MyLazyColumn(state = lazyListState, contentPadding = PaddingValues(bottom = if (replyTarget == null) threadActionsClearance(showReplyAction) else 0.dp)) {
                     item(key = "Post$postId") {
                         post?.let {
                             Column {

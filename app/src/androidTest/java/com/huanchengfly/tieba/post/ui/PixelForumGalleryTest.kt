@@ -25,7 +25,7 @@ import com.huanchengfly.tieba.post.ui.page.settings.about.AboutPage
 import com.huanchengfly.tieba.post.utils.AppIconUtil
 import com.huanchengfly.tieba.post.utils.LauncherIcons
 import kotlinx.coroutines.runBlocking
-import com.huanchengfly.tieba.post.ui.page.reply.InlineReplySheet
+import com.huanchengfly.tieba.post.ui.page.reply.InlineReplyComposer
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyArgs
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyPageContent
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyViewModel
@@ -36,6 +36,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.test.performScrollToIndex
+import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import com.huanchengfly.tieba.post.api.models.protos.PbContent
 import com.huanchengfly.tieba.post.api.models.protos.SubPost
@@ -48,6 +51,7 @@ import com.huanchengfly.tieba.post.ui.page.subposts.SubPostItemData
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -118,6 +122,7 @@ import com.ramcosta.composedestinations.navigation.EmptyDestinationsNavigator
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.delay
 import kotlin.math.abs
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -324,9 +329,17 @@ class PixelForumGalleryTest {
         var author: Long? = null
         installContent {
             var opened by remember { mutableStateOf(false) }
+            var loaded by remember { mutableStateOf(false) }
+            LaunchedEffect(opened) {
+                if (opened) {
+                    delay(50)
+                    loaded = true
+                }
+            }
             if (opened) HotTopicDetailContent(
+                navigator = EmptyDestinationsNavigator,
                 topicName = topic.topic_name, topicDescription = topic.topic_desc, topicImage = "",
-                state = HotTopicDetailState(details = details),
+                state = HotTopicDetailState(details = details.takeIf { loaded }, loading = !loaded),
                 onBack = { opened = false }, onLoad = {}, onOpenWeb = {},
                 onOpenForum = { forum = it }, onOpenThread = { thread = it },
                 onOpenReplies = { reply = it }, onOpenAuthor = { author = it },
@@ -339,6 +352,7 @@ class PixelForumGalleryTest {
         capture("topic-rank")
         tapText(topic.topic_name)
         compose.onNodeWithText("话题详情").assertIsDisplayed()
+        awaitText("徒步吧")
         compose.onNodeWithText("徒步吧").assertIsDisplayed()
         compose.onNodeWithText("52").assertIsDisplayed()
         capture("topic-detail", Color.rgb(36, 75, 71), thumbnail = true)
@@ -547,7 +561,7 @@ class PixelForumGalleryTest {
         }
     }
 
-    @Test fun replySheetKeepsTheThreadAndInsertsAnEmojiAndPhoto() {
+    @Test fun dockedReplyKeepsTheDiscussionScrollableAndInsertsAnEmojiAndPhoto() {
         val uri = Uri.fromFile(photo("trail-map"))
         val picker = object : ActivityResultRegistryOwner {
             override val activityResultRegistry = object : ActivityResultRegistry() {
@@ -565,21 +579,40 @@ class PixelForumGalleryTest {
         installContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
                 ProvideNavigator(EmptyDestinationsNavigator) {
-                    Surface(Modifier.fillMaxSize().statusBarsPadding()) {
-                        Column(Modifier.padding(16.dp)) {
-                            androidx.compose.material3.Text("林间步道")
-                            androidx.compose.material3.Text("过了石桥，沿溪步行十分钟就到观景台。")
-                            androidx.compose.material3.Button(onClick = { open = true }) {
-                                androidx.compose.material3.Text("回复这条评论")
+                    MyScaffold(
+                        modifier = Modifier.fillMaxSize().statusBarsPadding(),
+                        bottomBar = {
+                            if (open) InlineReplyComposer(targetArgs, account, null, onLogin = {}, onDismiss = { open = false })
+                        },
+                    ) { contentPadding ->
+                        LazyColumn(Modifier.fillMaxSize().padding(contentPadding).testTag("reply-discussion")) {
+                            item {
+                                Column(Modifier.padding(16.dp)) {
+                                    androidx.compose.material3.Text("林间步道")
+                                    androidx.compose.material3.Button(onClick = { open = true }) {
+                                        androidx.compose.material3.Text("回复这条评论")
+                                    }
+                                }
+                            }
+                            items(24) { index ->
+                                androidx.compose.material3.Text(
+                                    "第 ${index + 1} 条回复：沿溪步行十分钟就到观景台。",
+                                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                )
                             }
                         }
                     }
-                    if (open) InlineReplySheet(targetArgs, account, null, onLogin = {}, onDismiss = { open = false })
+
                 }
             }
         }
         tapText("回复这条评论")
         val recipientLabel = target.getString(R.string.hint_reply, recipient)
+        compose.onNodeWithText(recipientLabel).assertIsDisplayed()
+        val discussion = compose.onNodeWithTag("reply-discussion")
+        discussion.performScrollToIndex(8)
+        val scrolledReply = compose.onNodeWithText("第 8 条回复", substring = true)
+        scrolledReply.assertIsDisplayed()
         compose.onNodeWithText(recipientLabel).assertIsDisplayed()
         compose.onNodeWithContentDescription(target.getString(R.string.insert_emotions)).performClick()
         val emoji = EmoticonManager.getAllEmoticon().first { it.name.isNotEmpty() }
@@ -594,7 +627,7 @@ class PixelForumGalleryTest {
         capture("reply-inline-image", Color.rgb(247, 245, 237), thumbnail = true)
         remove.performClick()
         compose.onNodeWithContentDescription(target.getString(R.string.reply_close_composer)).performClick()
-        compose.onNodeWithText("林间步道").assertIsDisplayed()
+        scrolledReply.assertIsDisplayed()
         compose.onNodeWithText(recipientLabel).assertDoesNotExist()
     }
 

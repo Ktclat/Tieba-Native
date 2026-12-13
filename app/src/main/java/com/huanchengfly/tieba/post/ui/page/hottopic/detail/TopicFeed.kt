@@ -28,7 +28,7 @@ internal fun TopicThreadBean.asFeedThread(agreed: Boolean = userAgree == 1): Thr
         agree = Agree(hasAgree = if (agreed) 1 else 0, agreeNum = voteCount, diffAgreeNum = voteCount),
         agreeNum = voteCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
         shareNum = shares,
-        author = author?.let { User(id = it.id, name = it.name, nameShow = it.displayName, portrait = it.portrait) },
+        author = author?.let { User(id = it.id, name = it.name, nameShow = it.displayName.ifBlank { it.name }, portrait = it.portrait) },
         forumName = forumName,
         forumId = forumId,
         forumInfo = SimpleForum(id = forumId, name = forumName, avatar = forumAvatar),
@@ -36,11 +36,13 @@ internal fun TopicThreadBean.asFeedThread(agreed: Boolean = userAgree == 1): Thr
         media = media.mapNotNull { image ->
             val original = image.picture.ifBlank { image.watermark }.ifBlank { image.thumbnail }
             if (original.isBlank()) return@mapNotNull null
+            val preview = image.thumbnail.ifBlank { original }
             Media(
                 type = 3,
-                srcPic = image.thumbnail.ifBlank { original },
-                bigPic = original,
+                srcPic = preview,
+                bigPic = preview,
                 originPic = original,
+                showOriginalBtn = if (original != preview) 1 else 0,
                 width = image.width.coerceAtLeast(1),
                 height = image.height.coerceAtLeast(1),
                 postId = firstPostId,
