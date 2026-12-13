@@ -145,7 +145,12 @@ class PixelForumGalleryTest {
         compose.onNodeWithText(text).assertIsDisplayed().performTouchInput { click() }
     }
 
-    private fun capture(name: String, photoColor: Int? = null, preferChooserPreview: Boolean = false) {
+    private fun capture(
+        name: String,
+        photoColor: Int? = null,
+        preferChooserPreview: Boolean = false,
+        thumbnail: Boolean = false,
+    ) {
         val end = SystemClock.uptimeMillis() + 12_000
         while (true) {
             val raw = checkNotNull(device.takeScreenshot())
@@ -154,9 +159,10 @@ class PixelForumGalleryTest {
             } else raw
             try {
                 // The viewer has a large centered image. Android chooses its own preview bounds.
-                val ys = if (preferChooserPreview) 0 until frame.height else frame.height / 3 until 2 * frame.height / 3
-                val xs = if (preferChooserPreview) 0 until frame.width else frame.width / 8 until 7 * frame.width / 8
-                val minimumSamples = if (preferChooserPreview) 12 else 140
+                val smallPreview = preferChooserPreview || thumbnail
+                val ys = if (smallPreview) 0 until frame.height else frame.height / 3 until 2 * frame.height / 3
+                val xs = if (smallPreview) 0 until frame.width else frame.width / 8 until 7 * frame.width / 8
+                val minimumSamples = if (smallPreview) 12 else 140
                 val hasPhoto = photoColor == null || (ys step 24).sumOf { y ->
                     (xs step 24).count { x ->
                         val c = frame.getPixel(x, y)
@@ -467,7 +473,13 @@ class PixelForumGalleryTest {
         compose.waitUntil(8_000) { model.uiState.value.selectedImageList == listOf(uri.toString()) }
         val remove = compose.onNodeWithContentDescription(target.getString(R.string.desc_remove_image))
         compose.waitUntil(8_000) { remove.isDisplayed() }
-        compose.capturePhoneReview("post-image-attached")
+        compose.onNodeWithContentDescription(target.getString(R.string.desc_add_image)).assertIsDisplayed()
+        val activity = compose.activity
+        compose.runOnIdle {
+            val body = activity.findViewById<android.view.View>(R.id.edit_text)
+            check(body.height > 0 && body.getGlobalVisibleRect(android.graphics.Rect()))
+        }
+        capture("post-image-attached", Color.rgb(247, 245, 237), thumbnail = true)
         remove.performClick()
         compose.waitUntil(8_000) { model.uiState.value.selectedImageList.isEmpty() }
     }
@@ -495,7 +507,7 @@ class PixelForumGalleryTest {
         assertEquals(4, photos.fetchSemanticsNodes().size)
         photos[3].assertIsDisplayed()
         compose.waitForIdle()
-        capture("nested-pictures")
+        capture("nested-pictures", Color.rgb(36, 75, 71), thumbnail = true)
         photos[1].performTouchInput { click() }
         awaitForeground(target.packageName, "2 / 2")
         capture("nested-gallery-second", Color.rgb(36, 75, 71))

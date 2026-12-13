@@ -13,7 +13,6 @@ import android.view.ContextThemeWrapper
 import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,7 +30,6 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -42,7 +40,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -51,6 +48,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -75,16 +73,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -94,7 +93,6 @@ import com.google.android.material.textfield.TextInputLayout
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.arch.collectPartialAsState
 import com.huanchengfly.tieba.post.arch.pageViewModel
-import com.huanchengfly.tieba.post.pxToDpFloat
 import com.huanchengfly.tieba.post.repository.ReplyRequest
 import com.huanchengfly.tieba.post.repository.ReplySubmissionState
 import com.huanchengfly.tieba.post.toastShort
@@ -123,7 +121,6 @@ import com.huanchengfly.tieba.post.utils.hideKeyboard
 import com.huanchengfly.tieba.post.utils.showKeyboard
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
-import kotlin.math.max
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -348,9 +345,10 @@ internal fun ReplyPageContent(
             }
     }
 
-    val panelHeight by remember {
-        derivedStateOf { max(imeVisibleHeightPx.pxToDpFloat(), 150f).dp }
-    }
+    // A stored IME height can come from a different orientation or display density.
+    // Leave room for the title, body and toolbar even before the keyboard first opens.
+    val maxPanelHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.36f).coerceIn(150.dp, 300.dp)
+    val panelHeight = with(density) { imeVisibleHeightPx.toDp() }.coerceIn(150.dp, maxPanelHeight)
 
     LaunchedEffect(closingPanel, imeAnimationEnd) {
         if (closingPanel) {
@@ -496,7 +494,9 @@ internal fun ReplyPageContent(
                         val input = View.inflate(themed, R.layout.layout_reply_edit_text, null) as TextInputLayout
                         input.findViewById<UndoableEditText>(R.id.edit_text).apply {
                             editTextView = this
-                            if (postId != null && postId > 0L && !replyUserName.isNullOrBlank()) {
+                            if (newThread) {
+                                input.hint = ctx.getString(R.string.post_body_hint)
+                            } else if (postId != null && postId > 0L && !replyUserName.isNullOrBlank()) {
                                 input.hint = ctx.getString(R.string.hint_reply, replyUserName)
                             }
                             setOnFocusChangeListener { _, hasFocus ->
@@ -825,7 +825,7 @@ private fun ImagePanel(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            itemsIndexed(selectedImages) { index, imageUri ->
+            itemsIndexed(selectedImages, key = { _, uri -> uri }) { index, imageUri ->
                 Box {
                     AsyncImage(
                         imageUri = imageUri,
@@ -834,15 +834,17 @@ private fun ImagePanel(
                         modifier = Modifier
                             .fillMaxHeight()
                             .aspectRatio(1f)
+                            .clip(MaterialTheme.shapes.medium)
                     )
-                    IconButton(
+                    FilledTonalIconButton(
                         onClick = { onRemoveImage(index) },
-                        modifier = Modifier.align(Alignment.TopEnd),
+                        modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(32.dp),
                         shapes = IconButtonDefaults.shapes(),
                     ) {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.ms_close),
-                            contentDescription = stringResource(id = R.string.desc_remove_image)
+                            contentDescription = stringResource(id = R.string.desc_remove_image),
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }

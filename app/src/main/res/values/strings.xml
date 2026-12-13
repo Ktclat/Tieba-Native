@@ -305,6 +305,7 @@
     <string name="title_post_or_reply_warning">回复失败时显示官方入口</string>
     <string name="title_post_in_forum">在 %1$s 吧发帖</string>
     <string name="post_title_hint">标题</string>
+    <string name="post_body_hint">正文</string>
     <string name="login_to_post">登录后发帖</string>
     <string name="send_post">发布帖子</string>
     <string name="post_published">帖子已发布</string>
