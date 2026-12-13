@@ -1251,7 +1251,7 @@ object MixedTiebaApiImpl : ITiebaApi {
             buildProtobufRequestBody(
                 PbPageRequest(
                     PbPageRequestData(
-                        common = buildCommonRequest(clientVersion = ClientVersion.TIEBA_V12),
+                        common = buildCommonRequest(clientVersion = ClientVersion.TIEBA_THREAD),
                         kz = threadId,
                         pid = postId,
                         pn = page,
@@ -1299,7 +1299,7 @@ object MixedTiebaApiImpl : ITiebaApi {
                         with_floor = 1
                     )
                 ),
-                clientVersion = ClientVersion.TIEBA_V12
+                clientVersion = ClientVersion.TIEBA_THREAD
             )
         )
     }
@@ -1315,7 +1315,7 @@ object MixedTiebaApiImpl : ITiebaApi {
             buildProtobufRequestBody(
                 PbFloorRequest(
                     PbFloorRequestData(
-                        common = buildCommonRequest(clientVersion = ClientVersion.TIEBA_V12),
+                        common = buildCommonRequest(clientVersion = ClientVersion.TIEBA_THREAD),
                         forum_id = forumId,
                         kz = threadId,
                         pid = postId,
@@ -1328,7 +1328,7 @@ object MixedTiebaApiImpl : ITiebaApi {
                         ori_ugc_type = 0
                     )
                 ),
-                clientVersion = ClientVersion.TIEBA_V12,
+                clientVersion = ClientVersion.TIEBA_THREAD,
                 needSToken = false
             )
         )

@@ -3,6 +3,8 @@ package com.huanchengfly.tieba.post.api
 enum class ClientVersion(val version: String) {
     TIEBA_V11("11.10.8.6"),
     TIEBA_V12("12.52.1.0"),
+    // Older clients receive literal [图片] in nested replies, with no image URL.
+    TIEBA_THREAD("22.15.1.0"),
     TIEBA_V12_POST("12.35.1.0");
 
     override fun toString(): String {

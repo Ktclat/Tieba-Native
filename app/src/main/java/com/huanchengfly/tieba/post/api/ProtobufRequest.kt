@@ -37,7 +37,7 @@ fun buildProtobufRequestBody(
             setType(MyMultipartBody.FORM)
             this.oneShot = oneShot
             if (formBduss != null) addFormDataPart("BDUSS", formBduss)
-            if (clientVersion != ClientVersion.TIEBA_V12 && clientVersion != ClientVersion.TIEBA_V12_POST) {
+            if (clientVersion == ClientVersion.TIEBA_V11) {
                 addFormDataPart(Param.CLIENT_VERSION, clientVersion.version)
             }
             if (needSToken) {
@@ -104,7 +104,7 @@ fun buildCommonRequest(
         )
     }
 
-    ClientVersion.TIEBA_V12 -> {
+    ClientVersion.TIEBA_V12, ClientVersion.TIEBA_THREAD -> {
         CommonRequest(
             BDUSS = AccountUtil.getBduss(),
             _client_id = ClientUtils.clientId ?: RetrofitTiebaApi.randomClientId,

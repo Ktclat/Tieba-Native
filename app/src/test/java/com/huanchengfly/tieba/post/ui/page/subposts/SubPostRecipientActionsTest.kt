@@ -83,6 +83,23 @@ class SubPostRecipientActionsTest {
         }
     }
 
+    @Test fun previewWithOnlyCdnSourceOpensAndExpandedReplyUsesOriginal() {
+        ThemeUtils.init(App.ThemeDelegate)
+        val thumbnail = "https://example.org/preview.jpg"
+        val full = "https://example.org/original.jpg"
+        val image = PbContent(type = 3, cdnSrc = thumbnail, bsize = "560,355")
+        val reply = SubPostList(id = 71, content = listOf(image))
+        val preview = Post(sub_post_list = SubPost(sub_post_list = listOf(reply))).subPosts.single()
+        val picture = preview.renders.single() as PicContentRender
+        assertEquals(560, picture.width)
+        assertEquals(355, picture.height)
+        assertEquals(thumbnail, picture.picUrl)
+        assertEquals(thumbnail, picture.photoViewData!!.picItems.single().originUrl)
+        val expanded = SubPostItemData(reply.copy(content = listOf(image.copy(originSrc = full))))
+        val detailed = expanded.subPostContentRenders.single() as PicContentRender
+        assertEquals(full, detailed.photoViewData!!.picItems.single().originUrl)
+    }
+
     @Test fun previewAndExpandedPicturesUseTheSameReplyLocalGallery() {
         ThemeUtils.init(App.ThemeDelegate)
         val reply = SubPostList(id = 71, content = listOf(
