@@ -45,7 +45,7 @@ def run(test_apk, output):
                 "local-block-replies.png", "local-block-replies-restored.png",
                 "selected-phrase-menu.png", "selected-phrase-confirm.png", "selected-phrase-blocked.png",
                 "favorites-overview.png", "favorites-search.png", "favorites-in-progress.png",
-                "user-profile-hierarchy.png", "thread-tabs-empty.png", "thread-tabs-two-posts.png",
+                "user-profile-hierarchy.png", "about-icon-classic.png", "reply-inline-image.png", "thread-tabs-empty.png", "thread-tabs-two-posts.png",
                 "thread-tabs-restored-floor.png", "thread-tabs-stacked.png", "thread-tabs-close-all.png",
                 "thread-tabs-layout-setting.png", "navigation-destinations-setting.png", "navigation-profile-only.png"}
     expected.update(f"{name}-{stage}.png" for name in

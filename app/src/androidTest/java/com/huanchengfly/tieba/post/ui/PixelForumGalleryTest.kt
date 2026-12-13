@@ -18,11 +18,21 @@ import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.core.app.ActivityOptionsCompat
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.huanchengfly.tieba.post.dataStore
+import com.huanchengfly.tieba.post.ui.page.settings.about.AboutPage
+import com.huanchengfly.tieba.post.utils.AppIconUtil
+import com.huanchengfly.tieba.post.utils.LauncherIcons
+import kotlinx.coroutines.runBlocking
+import com.huanchengfly.tieba.post.ui.page.reply.InlineReplySheet
+import com.huanchengfly.tieba.post.ui.page.reply.ReplyArgs
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyPageContent
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyViewModel
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
@@ -69,7 +79,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.huanchengfly.tieba.post.MainActivityV2
 import com.huanchengfly.tieba.post.R
+import com.huanchengfly.tieba.post.api.models.TopicAuthorBean
 import com.huanchengfly.tieba.post.api.models.TopicDetailDataBean
+import com.huanchengfly.tieba.post.api.models.TopicMediaBean
 import com.huanchengfly.tieba.post.api.models.TopicForumBean
 import com.huanchengfly.tieba.post.api.models.TopicInfoBean
 import com.huanchengfly.tieba.post.api.models.TopicThreadBean
@@ -88,7 +100,9 @@ import com.huanchengfly.tieba.post.arch.wrapImmutable
 import com.huanchengfly.tieba.post.arch.BaseComposeActivity.Companion.LocalWindowSizeClass
 import com.huanchengfly.tieba.post.models.PhotoViewData
 import com.huanchengfly.tieba.post.models.PicItem
+import com.huanchengfly.tieba.post.models.database.Account
 import com.huanchengfly.tieba.post.models.database.History
+import com.huanchengfly.tieba.post.utils.EmoticonManager
 import com.huanchengfly.tieba.post.ui.common.theme.compose.TiebaLiteTheme
 import com.huanchengfly.tieba.post.ui.common.windowsizeclass.calculateWindowSizeClass
 import com.huanchengfly.tieba.post.ui.page.forum.ForumContent
@@ -292,12 +306,21 @@ class PixelForumGalleryTest {
             topicInfo = TopicInfoBean(name = topic.topic_name, description = topic.topic_desc, discussionCount = topic.discuss_num),
             relatedForums = listOf(TopicForumBean("徒步")),
             relatedThreads = TopicThreadListBean(listOf(TopicThreadEntryBean(
-                TopicThreadBean(id = 90L, title = threadTitle, forumName = "徒步", summary = "靠近溪谷的一段缓坡。", replyCount = 32),
+                TopicThreadBean(
+                    id = 90L, title = threadTitle, forumName = "徒步", summary = "靠近溪谷的一段缓坡。",
+                    replyCount = 32, likes = 52, time = 1700000000,
+                    author = TopicAuthorBean(id = 19L, displayName = "青禾"),
+                    media = listOf("trail-map", "trail-profile", "trail-map").map {
+                        TopicMediaBean(picture = Uri.fromFile(photo(it)).toString(), width = 720, height = 284)
+                    },
+                ),
             ))),
             hasMore = true,
         )
         var forum: String? = null
         var thread: Long? = null
+        var reply: Long? = null
+        var author: Long? = null
         installContent {
             var opened by remember { mutableStateOf(false) }
             if (opened) HotTopicDetailContent(
@@ -305,6 +328,7 @@ class PixelForumGalleryTest {
                 state = HotTopicDetailState(details = details),
                 onBack = { opened = false }, onLoad = {}, onOpenWeb = {},
                 onOpenForum = { forum = it }, onOpenThread = { thread = it },
+                onOpenReplies = { reply = it }, onOpenAuthor = { author = it },
             ) else {
                 Box(Modifier.fillMaxSize().statusBarsPadding()) {
                     HotTopicRankCard(0, topic) { opened = true }
@@ -314,12 +338,18 @@ class PixelForumGalleryTest {
         capture("topic-rank")
         tapText(topic.topic_name)
         compose.onNodeWithText("话题详情").assertIsDisplayed()
-        capture("topic-detail")
-        // The post card includes the same forum name in its byline.
+        compose.onNodeWithText("徒步吧").assertIsDisplayed()
+        compose.onNodeWithText("52").assertIsDisplayed()
+        capture("topic-detail", Color.rgb(36, 75, 71), thumbnail = true)
+        // The related-forum chip and the card's forum chip have separate actions.
         compose.onNode(hasClickAction() and hasText("徒步") and !hasText(threadTitle))
             .assertIsDisplayed().performTouchInput { click() }
+        tapText("青禾")
+        tapText("32")
         tapText(threadTitle)
         assertEquals("徒步", forum)
+        assertEquals(19L, author)
+        assertEquals(90L, reply)
         assertEquals(90L, thread)
     }
 
@@ -486,6 +516,83 @@ class PixelForumGalleryTest {
         capture("post-image-attached", Color.rgb(247, 245, 237), thumbnail = true)
         remove.performClick()
         compose.waitUntil(8_000) { model.uiState.value.selectedImageList.isEmpty() }
+    }
+
+    @Test fun aboutIconFollowsChangesWithoutReopeningThePage() {
+        val key = stringPreferencesKey(AppIconUtil.PREF_KEY_APP_ICON)
+        fun choose(value: String) = runBlocking { target.dataStore.edit { it[key] = value } }
+        choose(LauncherIcons.NEW_ICON)
+        try {
+            installContent {
+                ProvideNavigator(EmptyDestinationsNavigator) {
+                    AboutPage(EmptyDestinationsNavigator)
+                }
+            }
+            val icon = compose.onNodeWithContentDescription(target.getString(R.string.app_name))
+            fun pixels(color: Int): Int {
+                val bitmap = icon.captureToImage().asAndroidBitmap()
+                return (0 until bitmap.height step 4).sumOf { y ->
+                    (0 until bitmap.width step 4).count { x -> bitmap.getPixel(x, y) == color }
+                }
+            }
+            compose.waitUntil(8_000) { pixels(Color.rgb(49, 95, 201)) < 10 }
+            choose(LauncherIcons.OLD_ICON)
+            compose.waitUntil(8_000) { pixels(Color.rgb(49, 95, 201)) > 30 }
+            compose.capturePhoneReview("about-icon-classic")
+        } finally {
+            choose(LauncherIcons.NEW_ICON)
+        }
+    }
+
+    @Test fun replySheetKeepsTheThreadAndInsertsAnEmojiAndPhoto() {
+        val uri = Uri.fromFile(photo("trail-map"))
+        val picker = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?,
+                ) {
+                    dispatchResult(requestCode, android.app.Activity.RESULT_OK, Intent().setData(uri))
+                }
+            }
+        }
+        var open by mutableStateOf(false)
+        val recipient = "林间月"
+        val targetArgs = ReplyArgs(42, "徒步", 77, 78, 79, replyUserName = recipient)
+        val account = Account(uid = "inline-review")
+        installContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
+                ProvideNavigator(EmptyDestinationsNavigator) {
+                    Surface(Modifier.fillMaxSize().statusBarsPadding()) {
+                        Column(Modifier.padding(16.dp)) {
+                            androidx.compose.material3.Text("林间步道")
+                            androidx.compose.material3.Text("过了石桥，沿溪步行十分钟就到观景台。")
+                            androidx.compose.material3.Button(onClick = { open = true }) {
+                                androidx.compose.material3.Text("回复这条评论")
+                            }
+                        }
+                    }
+                    if (open) InlineReplySheet(targetArgs, account, null, onLogin = {}, onDismiss = { open = false })
+                }
+            }
+        }
+        tapText("回复这条评论")
+        val recipientLabel = target.getString(R.string.hint_reply, recipient)
+        compose.onNodeWithText(recipientLabel).assertIsDisplayed()
+        compose.onNodeWithContentDescription(target.getString(R.string.insert_emotions)).performClick()
+        val emoji = EmoticonManager.getAllEmoticon().first { it.name.isNotEmpty() }
+        compose.onNodeWithContentDescription(target.getString(R.string.emoticon, emoji.name)).performClick()
+        androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withId(R.id.edit_text))
+            .check(androidx.test.espresso.assertion.ViewAssertions.matches(
+                androidx.test.espresso.matcher.ViewMatchers.withText(org.hamcrest.CoreMatchers.containsString(emoji.name))
+            ))
+        compose.onNodeWithContentDescription(target.getString(R.string.insert_photo)).performClick()
+        val remove = compose.onNodeWithContentDescription(target.getString(R.string.desc_remove_image))
+        compose.waitUntil(8_000) { remove.isDisplayed() }
+        capture("reply-inline-image", Color.rgb(247, 245, 237), thumbnail = true)
+        remove.performClick()
+        compose.onNodeWithContentDescription(target.getString(R.string.reply_close_composer)).performClick()
+        compose.onNodeWithText("林间步道").assertIsDisplayed()
+        compose.onNodeWithText(recipientLabel).assertDoesNotExist()
     }
 
     @Test fun nestedPicturesOpenAtTheTappedReplyIndex() {

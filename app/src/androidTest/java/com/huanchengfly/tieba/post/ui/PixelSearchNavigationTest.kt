@@ -1,5 +1,7 @@
 package com.huanchengfly.tieba.post.ui
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.LauncherApps
@@ -9,6 +11,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.net.Uri
 import android.os.Process
+import androidx.core.app.NotificationCompat
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.text.TextLayoutResult
@@ -46,6 +49,7 @@ import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.dataStore
 import com.huanchengfly.tieba.post.ui.page.main.MainNavigationPreferences
 import com.huanchengfly.tieba.post.ui.page.thread.tabs.ThreadTabsLayoutKey
+import com.huanchengfly.tieba.post.utils.AppIconAppearance
 import com.huanchengfly.tieba.post.utils.AppIconUtil
 import com.huanchengfly.tieba.post.utils.LauncherIcons
 import kotlinx.coroutines.flow.first
@@ -279,9 +283,25 @@ class PixelSearchNavigationTest {
                 it, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP,
             )
         }
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        val testChannel = "icon_review"
+        val testId = 9051
+        notifications.createNotificationChannel(NotificationChannel(testChannel, "图标检查", NotificationManager.IMPORTANCE_LOW))
+        val notification = NotificationCompat.Builder(context, testChannel).setContentTitle("图标检查")
+        AppIconUtil.notificationBranding(context, notification)
+        notifications.notify(testId, notification.build())
+        fun waitForNotificationIcon(appearance: AppIconAppearance) {
+            compose.waitUntil(8_000) {
+                notifications.activeNotifications.any {
+                    it.id == testId && it.notification.smallIcon.resId == appearance.statusIcon
+                }
+            }
+        }
+        waitForNotificationIcon(AppIconAppearance.New)
         openRow(iconsTitle)
         click(classicChoice)
         waitForLauncher(LauncherIcons.PROJECT_LAUNCHER_ALIAS)
+        waitForNotificationIcon(AppIconAppearance.Classic)
         val activity = ComponentName(context, MainActivityV2::class.java)
         assertTrue(context.packageManager.getActivityInfo(activity, 0).enabled)
         staleIcons.forEach {
@@ -309,8 +329,15 @@ class PixelSearchNavigationTest {
         openRow(iconsTitle)
         await(classicChoice and isSelected())
         compose.capturePhoneReview("launcher-classic-selected")
+        click(hasText("新图标（反色）") and selectable and hasClickAction())
+        waitForLauncher(LauncherIcons.NEW_ICON_INVERT)
+        waitForNotificationIcon(AppIconAppearance.Inverted)
+        openRow(iconsTitle)
         click(newChoice)
         waitForLauncher(LauncherIcons.DEFAULT_LAUNCHER_ALIAS)
+        waitForNotificationIcon(AppIconAppearance.New)
+        notifications.cancel(testId)
+        notifications.deleteNotificationChannel(testChannel)
 
         openRow(layoutTitle)
         await(grid and isSelected())

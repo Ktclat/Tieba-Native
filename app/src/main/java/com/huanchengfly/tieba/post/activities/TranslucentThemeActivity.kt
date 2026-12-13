@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -62,6 +63,7 @@ class TranslucentThemeActivity : BaseActivity(), View.OnClickListener {
     private var alpha = 0
     private var blur = 0
     private var mPalette: Palette? = null
+    private var previewImage: android.graphics.drawable.Drawable? = null
 
     @BindView(R.id.select_color)
     lateinit var mSelectColor: View
@@ -202,6 +204,7 @@ class TranslucentThemeActivity : BaseActivity(), View.OnClickListener {
         previewJob?.cancel()
         mProgress.visibility = View.VISIBLE
         if (mUri == null) {
+            previewImage = null
             findViewById<View>(R.id.background).setBackgroundColor(
                 MaterialColors.getColor(findViewById(R.id.background), com.google.android.material.R.attr.colorSurface)
             )
@@ -216,9 +219,15 @@ class TranslucentThemeActivity : BaseActivity(), View.OnClickListener {
                 }
             }.execute()
             if (result is DisplayResult.Success) {
-                result.drawable.alpha = alpha
-                findViewById<View>(R.id.background).background = result.drawable
-                mPalette = Palette.from(ImageUtil.drawableToBitmap(result.drawable)).generate()
+                val paletteBitmap = ImageUtil.drawableToBitmap(result.drawable)
+                mPalette = try {
+                    Palette.from(paletteBitmap).generate()
+                } finally {
+                    paletteBitmap.recycle()
+                }
+                val drawable = result.drawable.mutate().apply { alpha = this@TranslucentThemeActivity.alpha }
+                previewImage = drawable
+                findViewById<View>(R.id.background).background = drawable
                 mTranslucentThemeColorAdapter.setPalette(mPalette)
                 mSelectColor.visibility = View.VISIBLE
             }
@@ -306,14 +315,19 @@ class TranslucentThemeActivity : BaseActivity(), View.OnClickListener {
                 addOnChangeListener { _, newValue, fromUser ->
                     if (fromUser) {
                         update(newValue.roundToInt())
-                        preview.removeCallbacks(updatePreview)
-                        preview.postDelayed(updatePreview, 150)
                     }
                 }
             }
         }
-        bindSlider(R.id.alpha, alpha) { alpha = it }
-        bindSlider(R.id.blur, blur) { blur = it }
+        bindSlider(R.id.alpha, alpha) {
+            alpha = it
+            previewImage?.alpha = it
+        }
+        bindSlider(R.id.blur, blur) {
+            blur = it
+            preview.removeCallbacks(updatePreview)
+            preview.postDelayed(updatePreview, 150)
+        }
         mProgress.setOnTouchListener { _: View?, _: MotionEvent? -> true }
         mProgress.visibility = View.GONE
         val file = File(filesDir, "cropped_background.jpg")
@@ -365,12 +379,26 @@ class TranslucentThemeActivity : BaseActivity(), View.OnClickListener {
                 }.execute() as? DisplayResult.Success ?: error("Unable to load background")
 
                 val file = withContext(Dispatchers.IO) {
-                    val output = File.createTempFile("background_", ".jpg", filesDir)
+                    val translucent = opacity < 255
+                    val format = if (translucent) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+                    val output = File.createTempFile("background_", if (translucent) ".png" else ".jpg", filesDir)
                     staged = output
-                    image.drawable.alpha = opacity
-                    val bitmap = ImageUtil.drawableToBitmap(image.drawable)
+                    val drawable = image.drawable
+                    val bitmap = Bitmap.createBitmap(drawable.intrinsicWidth, drawable.intrinsicHeight, Bitmap.Config.ARGB_8888)
                     try {
-                        output.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it)) }
+                        // Composite the opacity into a transparent image so the app's surface
+                        // color shows through in both themes.
+                        val oldAlpha = drawable.alpha
+                        val oldBounds = drawable.copyBounds()
+                        try {
+                            drawable.alpha = opacity
+                            drawable.setBounds(0, 0, bitmap.width, bitmap.height)
+                            drawable.draw(Canvas(bitmap))
+                        } finally {
+                            drawable.alpha = oldAlpha
+                            drawable.bounds = oldBounds
+                        }
+                        output.outputStream().use { check(bitmap.compress(format, 88, it)) }
                     } finally {
                         bitmap.recycle()
                     }
@@ -405,11 +433,6 @@ class TranslucentThemeActivity : BaseActivity(), View.OnClickListener {
         } else {
             finishBtn.visibility = View.GONE
         }
-    }
-
-    override fun finish() {
-        ImageCacheUtil.clearImageMemoryCache(this)
-        super.finish()
     }
 
     override fun onClick(v: View) {

@@ -13,6 +13,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import com.huanchengfly.tieba.post.R
+import com.huanchengfly.tieba.post.utils.AppIconUtil
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
 import com.huanchengfly.tieba.post.pendingIntentFlagImmutable
 import com.huanchengfly.tieba.post.utils.AccountUtil
@@ -92,7 +93,7 @@ class OKSignService : Service() {
         val text = signProgressText(state)
         val launch = packageManager.getLaunchIntentForPackage(packageName)
         return NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_oksign)
+            .also { AppIconUtil.notificationBranding(this, it) }
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentTitle(getString(if (state.running) R.string.title_oksign else R.string.title_oksign_finish))
             .setContentText(text)

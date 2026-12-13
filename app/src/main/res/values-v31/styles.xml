@@ -6,7 +6,8 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="windowSplashScreenBackground">@color/colorSplashBg</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
+        <!-- Let Android resolve the icon from the launcher component used to start the app. -->
+        <item name="windowSplashScreenAnimatedIcon">@null</item>
         <item name="android:windowSplashScreenBrandingImage">@drawable/ic_splash_tieba_native</item>
         <item name="postSplashScreenTheme">@style/Theme.NewAppTheme</item>
     </style>

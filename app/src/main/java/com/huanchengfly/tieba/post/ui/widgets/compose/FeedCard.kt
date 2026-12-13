@@ -131,11 +131,8 @@ private fun UserHeader(
         },
         onClick = onClick,
         desc = {
-            Text(
-                text = DateTimeUtils.getRelativeTimeString(
-                    context,
-                    time.toString()
-                )
+            if (time > 0) Text(
+                text = DateTimeUtils.getRelativeTimeString(context, time.toString())
             )
         },
         content = content,
@@ -738,6 +735,7 @@ fun FeedCard(
     onClickUser: (User) -> Unit = {},
     onClickForum: (SimpleForum) -> Unit = {},
     onClickOriginThread: ((threadId: Long, forumId: Long) -> Unit)? = null,
+    onShare: ((ThreadInfo) -> Unit)? = null,
     dislikeAction: @Composable () -> Unit = {},
 ) {
     Card(
@@ -778,6 +776,7 @@ fun FeedCard(
             Row(modifier = Modifier.fillMaxWidth()) {
                 ThreadShareBtn(
                     shareNum = item.get { shareNum },
+                    onClick = onShare?.let { share -> { share(item.get()) } },
                     modifier = Modifier.weight(1f)
                 )
 

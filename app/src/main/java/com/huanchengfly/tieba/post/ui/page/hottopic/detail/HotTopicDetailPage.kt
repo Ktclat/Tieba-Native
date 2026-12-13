@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,8 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -30,9 +26,20 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import com.huanchengfly.tieba.post.api.TiebaApi
+import com.huanchengfly.tieba.post.api.models.TopicThreadBean
+import com.huanchengfly.tieba.post.arch.wrapImmutable
+import com.huanchengfly.tieba.post.toastShort
+import com.huanchengfly.tieba.post.ui.page.destinations.LoginPageDestination
+import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
+import com.huanchengfly.tieba.post.ui.widgets.compose.FeedCard
+import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
+import com.huanchengfly.tieba.post.utils.TiebaUtil
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,11 +70,34 @@ internal data class HotTopicDetailState(
     val loading: Boolean = false,
     val failed: Boolean = false,
     val pageSize: Int = 30,
+    val votes: Map<Long, Boolean> = emptyMap(),
+    val voting: Set<Long> = emptySet(),
 )
 
 internal class HotTopicDetailViewModel : ViewModel() {
     private val mutableState = MutableStateFlow(HotTopicDetailState())
     val state = mutableState.asStateFlow()
+
+    fun vote(thread: TopicThreadBean, onFailure: () -> Unit) {
+        if (thread.id in state.value.voting) return
+        val alreadyAgreed = state.value.votes[thread.id] ?: (thread.userAgree == 1)
+        mutableState.value = state.value.copy(voting = state.value.voting + thread.id)
+        viewModelScope.launch {
+            try {
+                TiebaApi.getInstance().opAgreeFlow(
+                    thread.id.toString(), thread.firstPostId.toString(),
+                    opType = if (alreadyAgreed) 0 else 1, objType = 3,
+                ).first()
+                mutableState.value = state.value.copy(votes = state.value.votes + (thread.id to !alreadyAgreed))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                onFailure()
+            } finally {
+                mutableState.value = state.value.copy(voting = state.value.voting - thread.id)
+            }
+        }
+    }
 
     fun start(id: Long, name: String) {
         if (state.value.details == null && !state.value.failed) load(id, name)
@@ -89,7 +119,8 @@ internal class HotTopicDetailViewModel : ViewModel() {
                 val existing = previous.details?.relatedThreads?.threads.orEmpty()
                 val merged = (existing + incoming.relatedThreads.threads)
                     .filter { (it.thread?.id ?: 0) > 0 }.distinctBy { it.thread?.id }
-                mutableState.value = HotTopicDetailState(
+                mutableState.value = state.value.copy(
+                    loading = false,
                     details = incoming.copy(
                         relatedThreads = incoming.relatedThreads.copy(threads = merged),
                         hasMore = incoming.hasMore && merged.size > existing.size && size < 100,
@@ -99,7 +130,7 @@ internal class HotTopicDetailViewModel : ViewModel() {
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
-                mutableState.value = previous.copy(failed = true)
+                mutableState.value = state.value.copy(loading = false, failed = true)
             }
         }
     }
@@ -121,6 +152,8 @@ fun HotTopicDetailPage(
     navigator: DestinationsNavigator,
 ) {
     val viewModel: HotTopicDetailViewModel = viewModel()
+    val context = LocalContext.current
+    val account = LocalAccount.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(topicId, topicName) { viewModel.start(topicId, topicName) }
     HotTopicDetailContent(
@@ -133,6 +166,13 @@ fun HotTopicDetailPage(
         onOpenWeb = { navigator.navigate(WebViewPageDestination(publicTopicUrl(topicId, topicName))) },
         onOpenForum = { navigator.navigate(ForumPageDestination(it)) },
         onOpenThread = { navigator.navigate(ThreadPageDestination(it)) },
+        onOpenReplies = { navigator.navigate(ThreadPageDestination(it, scrollToReply = true)) },
+        onOpenAuthor = { navigator.navigate(UserProfilePageDestination(it)) },
+        onShare = { TiebaUtil.shareText(context, "https://tieba.baidu.com/p/${it.id}", it.title) },
+        onAgree = {
+            if (account == null) navigator.navigate(LoginPageDestination)
+            else viewModel.vote(it) { context.toastShort(R.string.hot_topic_vote_error) }
+        },
     )
 }
 
@@ -148,6 +188,10 @@ internal fun HotTopicDetailContent(
     onOpenWeb: () -> Unit,
     onOpenForum: (String) -> Unit,
     onOpenThread: (Long) -> Unit,
+    onOpenReplies: (Long) -> Unit = onOpenThread,
+    onOpenAuthor: (Long) -> Unit = {},
+    onShare: ((TopicThreadBean) -> Unit)? = null,
+    onAgree: ((TopicThreadBean) -> Unit)? = null,
 ) {
     val info = state.details?.topicInfo
     val rules = LocalContentBlockRules.current
@@ -217,40 +261,19 @@ internal fun HotTopicDetailContent(
                 }
             }
             items(threads, key = { it.id }) { thread ->
-                Card(
-                    onClick = { onOpenThread(thread.id) },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val byline = listOf(thread.forumName, thread.author?.let { it.displayName.ifBlank { it.name } }.orEmpty())
-                            .filter(String::isNotBlank).joinToString(" · ")
-                        if (byline.isNotBlank()) Text(
-                            byline, style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(thread.title.ifBlank { thread.summary.ifBlank { stringResource(R.string.hot_related_thread) } },
-                                    style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                                if (thread.title.isNotBlank() && thread.summary.isNotBlank() && thread.title != thread.summary) {
-                                    Text(thread.summary, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                            val preview = thread.media.firstOrNull()?.let { it.thumbnail.ifBlank { it.picture } }
-                            if (!preview.isNullOrBlank()) NetworkImage(
-                                preview, null, modifier = Modifier.size(84.dp).clip(MaterialTheme.shapes.medium),
-                                contentScale = ContentScale.Crop,
-                            )
-                        }
-                        val replies = stringResource(R.string.hot_topic_thread_replies, thread.replyCount.getShortNumString())
-                        Text(
-                            stringResource(R.string.hot_topic_thread_likes, thread.likes.getShortNumString()) + " · " + replies,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                val agreed = state.votes[thread.id] ?: (thread.userAgree == 1)
+                val item = remember(thread, agreed) {
+                    thread.asFeedThread(agreed).wrapImmutable()
                 }
+                FeedCard(
+                    item = item,
+                    onClick = { onOpenThread(thread.id) },
+                    onClickReply = { onOpenReplies(thread.id) },
+                    onClickForum = { onOpenForum(it.name) },
+                    onClickUser = { if (it.id > 0L) onOpenAuthor(it.id) },
+                    onShare = onShare?.let { share -> { share(thread) } },
+                    onAgree = { onAgree?.invoke(thread) ?: onOpenThread(thread.id) },
+                )
             }
             if (state.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             if (!state.loading && !state.failed && state.details?.hasMore == true) item {

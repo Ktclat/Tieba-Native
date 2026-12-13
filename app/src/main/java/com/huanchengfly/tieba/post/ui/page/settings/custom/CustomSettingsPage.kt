@@ -20,7 +20,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.google.accompanist.drawablepainter.rememberDrawablePainter
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.ui.common.PredictiveBackKey
 import com.huanchengfly.tieba.post.activities.AppFontSizeActivity
@@ -44,6 +43,8 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
 import com.huanchengfly.tieba.post.utils.AppIconUtil
+import com.huanchengfly.tieba.post.utils.AppIconAppearance
+import com.huanchengfly.tieba.post.ui.widgets.compose.appIconPainter
 import com.huanchengfly.tieba.post.utils.LauncherIcons
 import com.huanchengfly.tieba.post.utils.ThemeUtil
 import com.ramcosta.composedestinations.annotation.Destination
@@ -136,7 +137,7 @@ fun CustomSettingsPage(
             }
             prefsItem {
                 ListPref(
-                    key = "app_icon",
+                    key = AppIconUtil.PREF_KEY_APP_ICON,
                     title = stringResource(id = R.string.settings_app_icon),
                     defaultValue = LauncherIcons.DEFAULT_ICON,
                     leadingIcon = {
@@ -148,47 +149,20 @@ fun CustomSettingsPage(
                             )
                         }
                     },
-                    entries = mapOf(
-                        LauncherIcons.NEW_ICON to "新图标",
-                        LauncherIcons.NEW_ICON_INVERT to "新图标（反色）",
-                        LauncherIcons.OLD_ICON to "旧图标",
-                    ),
-                    icons = mapOf(
-                        LauncherIcons.NEW_ICON to {
+                    entries = AppIconAppearance.entries.associate { it.preference to stringResource(it.label) },
+                    icons = AppIconAppearance.entries.associate { appearance ->
+                        appearance.preference to @Composable {
                             Image(
-                                painter = rememberDrawablePainter(
-                                    drawable = LocalContext.current.getDrawable(
-                                        R.mipmap.ic_launcher_new_round
-                                    )
-                                ),
-                                contentDescription = "新图标",
-                                modifier = Modifier.size(Sizes.Medium)
+                                painter = appIconPainter(appearance),
+                                contentDescription = null,
+                                modifier = Modifier.size(Sizes.Medium),
                             )
-                        },
-                        LauncherIcons.NEW_ICON_INVERT to {
-                            Image(
-                                painter = rememberDrawablePainter(
-                                    drawable = LocalContext.current.getDrawable(
-                                        R.mipmap.ic_launcher_new_invert_round
-                                    )
-                                ),
-                                contentDescription = "新图标（反色）",
-                                modifier = Modifier.size(Sizes.Medium)
-                            )
-                        },
-                        LauncherIcons.OLD_ICON to {
-                            Image(
-                                painter = rememberDrawablePainter(
-                                    drawable = LocalContext.current.getDrawable(
-                                        R.mipmap.ic_launcher_classic_round
-                                    )
-                                ),
-                                contentDescription = "旧图标",
-                                modifier = Modifier.size(Sizes.Medium)
-                            )
-                        },
-                    ),
-                    onValueChange = { AppIconUtil.setIcon(icon = it) },
+                        }
+                    },
+                    onValueChange = {
+                        AppIconUtil.setIcon(it)
+                        AppIconUtil.updateActiveNotifications(context, it)
+                    },
                     useSelectedAsSummary = true,
                 )
             }

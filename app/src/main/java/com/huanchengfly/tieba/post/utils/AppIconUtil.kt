@@ -1,10 +1,20 @@
 package com.huanchengfly.tieba.post.utils
 
+import android.app.Activity
+import android.app.ActivityManager
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.drawable.Icon
 import android.os.Build
+import androidx.annotation.DrawableRes
+import androidx.core.app.NotificationCompat
+import androidx.core.graphics.drawable.toBitmap
 import com.huanchengfly.tieba.post.App
+import com.huanchengfly.tieba.post.R
 import kotlinx.collections.immutable.persistentListOf
 
 
@@ -27,6 +37,28 @@ object LauncherIcons {
     const val OLD_LAUNCHER_ICON = "com.huanchengfly.tieba.post.activities.MainActivity"
 }
 
+internal enum class AppIconAppearance(
+    val preference: String,
+    val component: String,
+    @DrawableRes val icon: Int,
+    @DrawableRes val statusIcon: Int,
+    val label: Int,
+) {
+    New(LauncherIcons.NEW_ICON, LauncherIcons.DEFAULT_LAUNCHER_ALIAS,
+        R.mipmap.ic_launcher_new_round, R.drawable.ic_status_logo_new, R.string.app_icon_new),
+    Inverted(LauncherIcons.NEW_ICON_INVERT, LauncherIcons.NEW_ICON_INVERT,
+        R.mipmap.ic_launcher_new_invert_round, R.drawable.ic_status_logo_inverted, R.string.app_icon_inverted),
+    Classic(LauncherIcons.OLD_ICON, LauncherIcons.PROJECT_LAUNCHER_ALIAS,
+        R.mipmap.ic_launcher_classic_round, R.drawable.ic_status_logo_classic, R.string.app_icon_classic);
+
+    fun bitmap(context: Context): Bitmap? = context.getDrawable(icon)?.toBitmap(96, 96)
+
+    companion object {
+        fun fromPreference(value: String?): AppIconAppearance =
+            entries.firstOrNull { it.preference == value || it.component == value } ?: New
+    }
+}
+
 object AppIconUtil {
     const val PREF_KEY_APP_ICON = "app_icon"
 
@@ -37,12 +69,7 @@ object AppIconUtil {
         get() = context.appPreferences
 
     fun setIcon(icon: String = appPreferences.appIcon ?: LauncherIcons.NEW_ICON) {
-        val newIcon = when (icon) {
-            // Preserve the saved choice and let the launcher load it under the new component name.
-            LauncherIcons.OLD_ICON -> LauncherIcons.PROJECT_LAUNCHER_ALIAS
-            LauncherIcons.NEW_ICON_INVERT -> icon
-            else -> LauncherIcons.DEFAULT_LAUNCHER_ALIAS
-        }
+        val newIcon = AppIconAppearance.fromPreference(icon).component
         val manager = context.packageManager
         val target = ComponentName(context, newIcon)
         // Upgrades may have disabled the real activity when it also acted as the default launcher.
@@ -64,6 +91,38 @@ object AppIconUtil {
             manager.enableComponent(target)
             others.forEach { manager.disableComponent(it) }
         }
+    }
+
+    internal fun notificationBranding(context: Context, builder: NotificationCompat.Builder) {
+        val appearance = AppIconAppearance.fromPreference(context.appPreferences.appIcon)
+        builder.setSmallIcon(appearance.statusIcon).setLargeIcon(appearance.bitmap(context))
+    }
+
+    internal fun updateActiveNotifications(context: Context, value: String) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val appearance = AppIconAppearance.fromPreference(value)
+        val active = manager.activeNotifications
+        if (active.isEmpty()) return
+        val largeIcon = appearance.bitmap(context)
+        for (item in active) {
+            val updated = Notification.Builder.recoverBuilder(context, item.notification)
+                .setSmallIcon(Icon.createWithResource(context, appearance.statusIcon))
+                .setLargeIcon(largeIcon)
+                .setOnlyAlertOnce(true)
+                .build()
+            manager.notify(item.tag, item.id, updated)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    internal fun updateRecentTaskIcon(activity: Activity, appearance: AppIconAppearance) {
+        val label = activity.getString(R.string.app_name)
+        val description = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ActivityManager.TaskDescription.Builder().setLabel(label).setIcon(appearance.icon).build()
+        } else {
+            ActivityManager.TaskDescription(label, appearance.bitmap(activity))
+        }
+        activity.setTaskDescription(description)
     }
 
     /**

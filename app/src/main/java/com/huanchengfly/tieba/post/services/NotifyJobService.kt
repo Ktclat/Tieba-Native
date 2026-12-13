@@ -19,6 +19,7 @@ import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.huanchengfly.tieba.post.R
+import com.huanchengfly.tieba.post.utils.AppIconUtil
 import com.huanchengfly.tieba.post.utils.AccountUtil
 import com.huanchengfly.tieba.post.api.TiebaApi
 import com.huanchengfly.tieba.post.api.models.MsgBean
@@ -143,7 +144,7 @@ class NotifyJobService : JobService() {
             .setSubText(channelName)
             .setContentText(getString(R.string.tip_touch_to_view))
             .setContentTitle(text)
-            .setSmallIcon(R.drawable.ic_round_drafts)
+            .also { AppIconUtil.notificationBranding(this, it) }
             .setWhen(System.currentTimeMillis())
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

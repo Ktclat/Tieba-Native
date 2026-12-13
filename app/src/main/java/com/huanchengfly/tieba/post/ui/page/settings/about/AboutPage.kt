@@ -23,7 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.google.accompanist.drawablepainter.rememberDrawablePainter
+import com.huanchengfly.tieba.post.ui.widgets.compose.appIconPainter
 import com.huanchengfly.tieba.post.BuildConfig
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
@@ -64,12 +64,8 @@ fun AboutPage(
             ) {
                 Column(modifier = Modifier.align(Alignment.Center)) {
                     Image(
-                        painter = rememberDrawablePainter(
-                            drawable = LocalContext.current.getDrawable(
-                                R.drawable.ic_brand_logo
-                            )
-                        ),
-                        contentDescription = null,
+                        painter = appIconPainter(),
+                        contentDescription = stringResource(R.string.app_name),
                         modifier = Modifier.size(100.dp)
                     )
                 }

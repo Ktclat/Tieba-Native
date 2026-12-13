@@ -46,6 +46,12 @@
     <string name="title_sort">倒序浏览</string>
     <string name="title_see_lz">只看楼主</string>
     <string name="title_collect_on">取消收藏</string>
+    <string name="app_icon_new">新图标</string>
+    <string name="app_icon_inverted">新图标（反色）</string>
+    <string name="app_icon_classic">旧图标</string>
+    <string name="reply_inline_message">写回复</string>
+    <string name="reply_close_composer">关闭回复</string>
+    <string name="hot_topic_vote_error">点赞未更新，请重试</string>
     <string name="title_reply">回复</string>
     <string name="tip_reply">评论一番，提高自己的姿势水平…</string>
     <string name="title_account_manage">账号管理</string>

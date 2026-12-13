@@ -51,6 +51,8 @@ import androidx.window.layout.WindowInfoTracker
 import com.github.panpf.sketch.compose.AsyncImage
 import com.github.panpf.sketch.fetch.newFileUri
 import com.google.accompanist.systemuicontroller.SystemUiController
+import com.huanchengfly.tieba.post.ui.widgets.compose.selectedAppIcon
+import com.huanchengfly.tieba.post.utils.AppIconUtil
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
 import com.huanchengfly.tieba.post.arch.BaseComposeActivity
 import com.huanchengfly.tieba.post.arch.GlobalEvent
@@ -398,6 +400,10 @@ class MainActivityV2 : BaseComposeActivity() {
     @Composable
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     override fun Content() {
+        val selectedIcon = selectedAppIcon()
+        LaunchedEffect(selectedIcon) {
+            AppIconUtil.updateRecentTaskIcon(this@MainActivityV2, selectedIcon)
+        }
         val storedRules by remember { LocalBlockRuleStore.rules(applicationContext) }.collectAsState(initial = null)
         val visibleTabs by remember {
             dataStore.data.map { MainNavigationPreferences.visibleIds(it) }.distinctUntilChanged()

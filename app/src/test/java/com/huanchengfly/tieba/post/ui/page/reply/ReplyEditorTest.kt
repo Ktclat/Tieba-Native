@@ -25,7 +25,6 @@ import com.huanchengfly.tieba.post.repository.ReplyRequest
 import com.huanchengfly.tieba.post.repository.ReplySubmission
 import com.huanchengfly.tieba.post.repository.ReplySubmissionState
 import com.huanchengfly.tieba.post.ui.page.destinations.LoginPageDestination
-import com.huanchengfly.tieba.post.ui.page.destinations.ReplyPageDestination
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import com.ramcosta.composedestinations.spec.Direction
@@ -66,7 +65,7 @@ class ReplyEditorTest {
 
     @Test fun darkEditorKeepsTheRecipientAndNativeTextHistory() = checkEditor(dark = true)
 
-    @Test fun guestCanLoginAndKeepTheExactReplyDestination() {
+    @Test fun guestCanLoginFromTheFullScreenDraftEditor() {
         ThemeUtils.init(App.ThemeDelegate)
         val routes = mutableListOf<String>()
         val navigator = object : DestinationsNavigator by EmptyDestinationsNavigator {
@@ -74,10 +73,6 @@ class ReplyEditorTest {
                 routes += direction.route
             }
         }
-        val args = ReplyArgs(1L, "旅行", 100L, 12L, 201L, 20L, "林间月", tbs = "guest-token")
-        navigator.openReply(args, accountId = null)
-        val expected = ReplyPageDestination(1L, "旅行", 100L, 12L, 201L, 20L, "林间月")
-        assertEquals(listOf(expected.route, LoginPageDestination.route), routes)
         lateinit var host: View
         val model = ReplyViewModel()
         compose.setContent {
@@ -232,13 +227,10 @@ class ReplyEditorTest {
         }
     }
 
-    @Test fun missingForumDoesNotNavigateToAMalformedReplyPath() {
-        val navigator = object : DestinationsNavigator by EmptyDestinationsNavigator {
-            override fun navigate(direction: Direction, onlyIfResumed: Boolean, builder: NavOptionsBuilder.() -> Unit) {
-                error("No reply route until forum data arrives")
-            }
-        }
-        navigator.openReply(ReplyArgs(0, "", 101), "19")
+    @Test fun replyRequiresAValidForumAndThread() {
+        assertTrue(!ReplyArgs(0, "", 101).hasValidTarget)
+        assertTrue(!ReplyArgs(1, "旅行", 0).hasValidTarget)
+        assertTrue(ReplyArgs(1, "旅行", 101, postId = 12, subPostId = 201).hasValidTarget)
     }
 
     @Test fun attachmentsKeepOrderDeduplicateAndRespectTheLimit() {

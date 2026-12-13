@@ -45,8 +45,6 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import com.google.accompanist.drawablepainter.rememberDrawablePainter
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.arch.BaseComposeActivity.Companion.LocalWindowSizeClass
 import com.huanchengfly.tieba.post.arch.GlobalEvent
@@ -90,9 +88,7 @@ fun AccountNavIcon(
     val currentAccount = LocalAccount.current
     if (spacer) Spacer(modifier = Modifier.width(12.dp))
     if (currentAccount == null) {
-        val painter = rememberDrawablePainter(
-            ContextCompat.getDrawable(LocalContext.current, R.drawable.ic_brand_logo)
-        )
+        val painter = appIconPainter()
         if (onClick == null) {
             Image(painter, contentDescription = null, modifier = Modifier.size(size))
         } else {

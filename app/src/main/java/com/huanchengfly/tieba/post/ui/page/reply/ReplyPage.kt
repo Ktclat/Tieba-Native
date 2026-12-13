@@ -8,9 +8,12 @@ import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Build
+import android.os.Parcelable
+import kotlinx.parcelize.Parcelize
 import android.util.TypedValue
 import android.view.ContextThemeWrapper
 import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -126,7 +130,8 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 
-data class ReplyArgs(
+@Parcelize
+internal data class ReplyArgs(
     val forumId: Long,
     val forumName: String,
     val threadId: Long,
@@ -135,22 +140,10 @@ data class ReplyArgs(
     val replyUserId: Long? = null,
     val replyUserName: String? = null,
     val replyUserPortrait: String? = null,
-    val tbs: String? = null,
-)
+) : Parcelable
 
-internal fun DestinationsNavigator.openReply(args: ReplyArgs, accountId: String?) {
-    if (args.forumId <= 0 || args.forumName.isBlank() || args.threadId <= 0) {
-        App.INSTANCE.toastShort(R.string.reply_missing_forum)
-        return
-    }
-    navigate(ReplyPageDestination(
-        forumId = args.forumId, forumName = args.forumName, threadId = args.threadId,
-        postId = args.postId, subPostId = args.subPostId, replyUserId = args.replyUserId,
-        replyUserName = args.replyUserName, replyUserPortrait = args.replyUserPortrait?.takeIf { it.isNotBlank() },
-        tbs = args.tbs.takeIf { accountId != null }, tbsAccountId = accountId,
-    ), onlyIfResumed = true)
-    if (accountId == null) navigate(LoginPageDestination)
-}
+internal val ReplyArgs.hasValidTarget: Boolean
+    get() = forumId > 0L && forumName.isNotBlank() && threadId > 0L
 
 @OptIn(
     ExperimentalLayoutApi::class,
@@ -171,6 +164,7 @@ internal fun ReplyPageContent(
     tbs: String? = null,
     accountId: String,
     onThreadPublished: ((Long) -> Unit)? = null,
+    inline: Boolean = false,
 ) {
     val newThread = onThreadPublished != null
     val context = LocalContext.current
@@ -305,11 +299,11 @@ internal fun ReplyPageContent(
         }
     }
 
-    MyBackHandler(
-        enabled = !isReplying && curKeyboardType != NONE,
-        currentScreen = ReplyPageDestination
-    ) {
-        switchToPanel(NONE)
+    if (!inline) {
+        MyBackHandler(
+            enabled = !isReplying && curKeyboardType != NONE,
+            currentScreen = ReplyPageDestination
+        ) { switchToPanel(NONE) }
     }
 
     val density = LocalDensity.current
@@ -347,7 +341,8 @@ internal fun ReplyPageContent(
 
     // A stored IME height can come from a different orientation or display density.
     // Leave room for the title, body and toolbar even before the keyboard first opens.
-    val maxPanelHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.36f).coerceIn(150.dp, 300.dp)
+    val maxPanelHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.36f)
+        .coerceIn(150.dp, if (inline) 224.dp else 300.dp)
     val panelHeight = with(density) { imeVisibleHeightPx.toDp() }.coerceIn(150.dp, maxPanelHeight)
 
     LaunchedEffect(closingPanel, imeAnimationEnd) {
@@ -396,7 +391,7 @@ internal fun ReplyPageContent(
 
     val textFieldScrollState = rememberScrollState()
 
-    val parentModifier = Modifier.fillMaxSize().navigationBarsPadding().then(
+    val parentModifier = if (inline) Modifier.fillMaxWidth() else Modifier.fillMaxSize().navigationBarsPadding().then(
         if (curKeyboardType != NONE || closingPanel) Modifier.consumeWindowInsets(WindowInsets.ime)
         else Modifier
     )
@@ -429,20 +424,38 @@ internal fun ReplyPageContent(
     }
 
     Column(modifier = parentModifier) {
-        TopAppBar(
-            title = {
-                Text(if (newThread) stringResource(R.string.title_post_in_forum, forumName) else stringResource(R.string.title_reply),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-            },
-            navigationIcon = { BackNavigationIcon(onBackPressed = { if (!isReplying) onBack() }) },
-            actions = {
+        if (inline) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    "$textLength",
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    if (replyUserName.isNullOrBlank()) stringResource(R.string.title_reply)
+                    else stringResource(R.string.hint_reply, replyUserName),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-            },
-        )
+                IconButton(onClick = onBack, enabled = !isReplying, shapes = IconButtonDefaults.shapes()) {
+                    Icon(ImageVector.vectorResource(R.drawable.ms_close), stringResource(R.string.reply_close_composer))
+                }
+            }
+        } else {
+            TopAppBar(
+                title = {
+                    Text(if (newThread) stringResource(R.string.title_post_in_forum, forumName) else stringResource(R.string.title_reply),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                },
+                navigationIcon = { BackNavigationIcon(onBackPressed = { if (!isReplying) onBack() }) },
+                actions = {
+                    Text(
+                        "$textLength",
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                },
+            )
+        }
         if (newThread) {
             OutlinedTextField(
                 value = title,
@@ -458,8 +471,7 @@ internal fun ReplyPageContent(
             )
         }
         Box(
-            modifier = Modifier
-                .weight(1f)
+            modifier = (if (inline) Modifier.heightIn(max = 156.dp) else Modifier.weight(1f))
                 .fillMaxWidth()
                 .imeNestedScroll(),
         ) {
@@ -496,6 +508,8 @@ internal fun ReplyPageContent(
                             editTextView = this
                             if (newThread) {
                                 input.hint = ctx.getString(R.string.post_body_hint)
+                            } else if (inline) {
+                                input.hint = ctx.getString(R.string.reply_inline_message)
                             } else if (postId != null && postId > 0L && !replyUserName.isNullOrBlank()) {
                                 input.hint = ctx.getString(R.string.hint_reply, replyUserName)
                             }
@@ -551,7 +565,7 @@ internal fun ReplyPageContent(
                 color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
-            if (!newThread && context.appPreferences.postOrReplyWarning) {
+            if (!inline && !newThread && context.appPreferences.postOrReplyWarning) {
                 TextButton(onClick = ::launchOfficialApp, modifier = Modifier.padding(horizontal = 8.dp)) {
                     Text(stringResource(R.string.button_official_client_reply))
                 }
@@ -573,7 +587,7 @@ internal fun ReplyPageContent(
                     modifier = Modifier.size(24.dp)
                 )
             }
-            if (postId == null || postId == 0L) {
+            if (inline || postId == null || postId == 0L) {
                 IconButton(
                     onClick = { if (selectedImageList.isEmpty()) chooseImages() else switchToPanel(IMAGE) },
                     enabled = !isReplying,
@@ -624,7 +638,7 @@ internal fun ReplyPageContent(
                 }
             }
         }
-        Spacer(
+        if (!inline) Spacer(
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsBottomHeight(WindowInsets.ime)
@@ -674,14 +688,23 @@ internal fun ReplyPageContent(
 
     val editor = editTextView
     DisposableEffect(editor) {
+        var focused = false
         val focus = Runnable {
-            if (editor?.isAttachedToWindow == true && viewModel.uiState.value.replyPanelType == NONE) {
+            if (!focused && editor?.isAttachedToWindow == true && editor.hasWindowFocus() &&
+                viewModel.uiState.value.replyPanelType == NONE
+            ) {
+                focused = true
                 showKeyboard(context, editor)
             }
         }
+        val listener = ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
+            if (hasFocus) focus.run()
+        }
+        editor?.viewTreeObserver?.addOnWindowFocusChangeListener(listener)
         editor?.post(focus)
         onDispose {
             editor?.removeCallbacks(focus)
+            editor?.viewTreeObserver?.takeIf { it.isAlive }?.removeOnWindowFocusChangeListener(listener)
             if (editor?.hasFocus() == true) hideKeyboard(context, editor)
         }
     }

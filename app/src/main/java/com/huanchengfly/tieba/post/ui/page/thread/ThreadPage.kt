@@ -143,6 +143,7 @@ import com.huanchengfly.tieba.post.ui.page.thread.tabs.restoreThreadTabAnchor
 import com.huanchengfly.tieba.post.ui.page.thread.tabs.withReadingPosition
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
+import com.huanchengfly.tieba.post.ui.page.destinations.LoginPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.CopyTextDialogPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.SubPostsPageDestination
@@ -150,7 +151,8 @@ import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
 import com.huanchengfly.tieba.post.ui.page.user.UserProfileSwipePreview
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyArgs
-import com.huanchengfly.tieba.post.ui.page.reply.openReply
+import com.huanchengfly.tieba.post.ui.page.reply.InlineReplySheet
+import com.huanchengfly.tieba.post.ui.page.reply.hasValidTarget
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
 import com.huanchengfly.tieba.post.ui.common.LocalContentBlockRules
@@ -554,11 +556,22 @@ fun ThreadPage(
         ?: topic?.forumInfo?.name?.takeIf { it.isNotBlank() }
         ?: topic?.forumName?.takeIf { it.isNotBlank() }
     val curTbs = remember(anti) { anti?.get { tbs } }
+    val context = LocalContext.current
     val currentAccount = LocalAccount.current
-    fun openReply(args: ReplyArgs) = navigator.openReply(
-        args.copy(tbs = curTbs.takeIf { user.get { id }.toString() == currentAccount?.uid }),
-        currentAccount?.uid,
-    )
+    var replyTarget by rememberSaveable(threadId) { mutableStateOf<ReplyArgs?>(null) }
+    fun openReply(args: ReplyArgs) {
+        if (args.hasValidTarget) replyTarget = args
+        else context.toastShort(R.string.reply_missing_forum)
+    }
+    replyTarget?.let { target ->
+        InlineReplySheet(
+            target = target,
+            account = currentAccount,
+            tbs = curTbs.takeIf { user.get { id }.toString() == currentAccount?.uid },
+            onLogin = { navigator.navigate(LoginPageDestination, onlyIfResumed = true) },
+            onDismiss = { replyTarget = null },
+        )
+    }
     var waitLoadSuccessAndScrollToFirstReply by remember { mutableStateOf(scrollToReply) }
 
     val lazyListState = key(threadId) { rememberLazyListState() }
@@ -597,7 +610,6 @@ fun ThreadPage(
         restoringTab = false
     }
     val coroutineScope = rememberCoroutineScope()
-    val context = LocalContext.current
     var savingOffline by remember(threadId) { mutableStateOf(false) }
     var findOpen by rememberSaveable(threadId) { mutableStateOf(false) }
     if (findOpen) {
@@ -1022,7 +1034,7 @@ fun ThreadPage(
     val hideTopAction by context.dataStore.collectPreferenceAsState(booleanPreferencesKey(HIDE_THREAD_TOP_ACTION), false)
     ProvideNavigator(navigator = navigator) {
         ThreadAuthorSwipeArea(
-            authorId = topicAuthorId.takeIf { swipeToAuthor && !menuOpen },
+            authorId = topicAuthorId.takeIf { swipeToAuthor && !menuOpen && replyTarget == null },
             onOpen = { id, progress ->
                 navigator.navigate(UserProfilePageDestination(
                     id, authorSwipeProgress = progress, previewName = previewName, previewPortrait = previewPortrait,

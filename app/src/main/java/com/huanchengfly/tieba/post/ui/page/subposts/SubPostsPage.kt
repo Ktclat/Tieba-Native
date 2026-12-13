@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEachIndexed
+import com.huanchengfly.tieba.post.toastShort
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.api.models.protos.SubPostList
 import com.huanchengfly.tieba.post.api.models.protos.User
@@ -54,11 +55,13 @@ import com.huanchengfly.tieba.post.ui.common.PicContentRender
 import com.huanchengfly.tieba.post.ui.common.TextContentRender
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
+import com.huanchengfly.tieba.post.ui.page.destinations.LoginPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.CopyTextDialogPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyArgs
-import com.huanchengfly.tieba.post.ui.page.reply.openReply
+import com.huanchengfly.tieba.post.ui.page.reply.InlineReplySheet
+import com.huanchengfly.tieba.post.ui.page.reply.hasValidTarget
 import com.huanchengfly.tieba.post.ui.page.thread.CommentHeader
 import com.huanchengfly.tieba.post.ui.page.thread.CommentDivider
 import com.huanchengfly.tieba.post.ui.page.thread.CommentLayout
@@ -274,10 +277,20 @@ internal fun SubPostsContent(
         ?: forumId
     val replyForumName = forum?.get { name }?.takeIf { it.isNotBlank() }
         ?: thread?.get { forumName }?.takeIf { it.isNotBlank() }
-    fun openReply(args: ReplyArgs) = navigator.openReply(
-        args.copy(tbs = anti?.get { tbs }?.takeIf { viewModel.uiState.value.loadedAccountId == account?.uid }),
-        account?.uid,
-    )
+    var replyTarget by rememberSaveable(threadId) { mutableStateOf<ReplyArgs?>(null) }
+    fun openReply(args: ReplyArgs) {
+        if (args.hasValidTarget) replyTarget = args
+        else context.toastShort(R.string.reply_missing_forum)
+    }
+    replyTarget?.let { target ->
+        InlineReplySheet(
+            target = target,
+            account = account,
+            tbs = anti?.get { tbs }?.takeIf { viewModel.uiState.value.loadedAccountId == account?.uid },
+            onLogin = { navigator.navigate(LoginPageDestination, onlyIfResumed = true) },
+            onDismiss = { replyTarget = null },
+        )
+    }
 
     fun loadMoreReplies() {
         viewModel.send(SubPostsUiIntent.LoadMore(replyForumId, threadId, parentId, page = currentPage + 1))
