@@ -285,7 +285,7 @@ fun NetworkImage(
 
     Box(
         modifier = Modifier
-            .pointerInput(enableClick) {
+            .pointerInput(enableClick, shouldLoad, photoViewData) {
                 if (enableClick) {
                     detectTapGestures(
                         onLongPress = {

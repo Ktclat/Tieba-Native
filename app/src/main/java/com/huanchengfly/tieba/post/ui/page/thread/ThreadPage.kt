@@ -863,7 +863,7 @@ fun ThreadPage(
                 openReply(
                     ReplyArgs(
                         forumId = curForumId ?: 0,
-                        forumName = forum?.get { name } ?: "",
+                        forumName = curForumName.orEmpty(),
                         threadId = threadId,
                         postId = it.id,
                         replyUserId = it.author?.id?.takeIf { id -> id > 0L } ?: it.author_id.takeIf { id -> id > 0L },
@@ -876,7 +876,7 @@ fun ThreadPage(
                 openReply(
                     ReplyArgs(
                         forumId = curForumId ?: 0,
-                        forumName = forum?.get { name } ?: "",
+                        forumName = curForumName.orEmpty(),
                         threadId = threadId,
                         postId = post.id,
                         subPostId = subPost.id,
@@ -1315,8 +1315,7 @@ fun ThreadPage(
                                                         openReply(
                                                             ReplyArgs(
                                                                 forumId = curForumId ?: 0,
-                                                                forumName = forum?.get { name }
-                                                                    .orEmpty(),
+                                                                forumName = curForumName.orEmpty(),
                                                                 threadId = threadId,
                                                             )
                                                         )
@@ -1893,6 +1892,7 @@ internal fun PostCard(
                                     SubPostItem(
                                         subPostList = item.subPost,
                                         subPostContent = item.subPostContent,
+                                        renders = item.renders,
                                         threadAuthorId = threadAuthorId,
                                         onUserClick = onUserClick,
                                         onAgree = onSubPostAgree,
@@ -1932,6 +1932,7 @@ private fun ReplyPreviewGroup(content: @Composable ColumnScope.() -> Unit) {
 internal fun SubPostItem(
     subPostList: ImmutableHolder<SubPostList>,
     subPostContent: AnnotatedString,
+    renders: ImmutableList<PbContentRender>,
     threadAuthorId: Long,
     onUserClick: (User) -> Unit,
     onReplyClick: ((SubPostList) -> Unit)?,
@@ -1980,8 +1981,8 @@ internal fun SubPostItem(
         }
     ) {
         val author = subPostList.get { author }
-        val directed = remember(subPostContent) { subPostContent.splitDirectedReply() }
-        val body = directed?.body ?: subPostContent
+        val firstText = (renders.firstOrNull() as? TextContentRender)?.text ?: subPostContent
+        val directed = remember(firstText) { firstText.splitDirectedReply() }
         val reply = subPostList.get()
         val agree = reply.agree
         Column(
@@ -1996,15 +1997,27 @@ internal fun SubPostItem(
                     { PostAgreeBtn(agree.hasAgree == 1, agree.diffAgreeNum, onClick = { onAgree(reply) }) }
                 } else null,
             )
-            if (body.isNotEmpty()) {
-                PbContentText(
-                    text = body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
-                    overflow = TextOverflow.Ellipsis, maxLines = 4,
-                )
-            }
+            if (renders.any { it is PicContentRender }) {
+                renders.forEachIndexed { index, render ->
+                    if (render is PicContentRender) render.NestedPicture(compact = true)
+                    else {
+                        val text = if (index == 0 && directed != null) directed.body
+                            else if (render is TextContentRender) render.text else AnnotatedString(render.toString())
+                        PreviewReplyText(text)
+                    }
+                }
+            } else PreviewReplyText(directed?.body ?: subPostContent)
             CommentMetadata(time = reply.time.toLong(), ipAddress = author?.ip_address)
         }
     }
+}
+
+@Composable
+private fun PreviewReplyText(body: AnnotatedString) {
+    if (body.isNotEmpty()) PbContentText(
+        text = body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
+        overflow = TextOverflow.Ellipsis, maxLines = 4,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

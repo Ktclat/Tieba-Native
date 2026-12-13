@@ -105,7 +105,8 @@ import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlin.math.absoluteValue
 import kotlin.math.roundToInt
 import kotlinx.collections.immutable.ImmutableList
-import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.persistentListOf
+import com.huanchengfly.tieba.post.ui.widgets.compose.TipScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -427,57 +428,7 @@ private fun UserProfileContentNormal(
                         .padding(paddingValues)
                         .nestedScroll(headerNestedScrollConnection)
                 ) {
-                    val pages = remember(isSelf) {
-                        listOfNotNull(
-                            UserProfilePageData(
-                                id = "threads",
-                                title = {
-                                    stringResource(
-                                        id = R.string.title_profile_threads_tab,
-                                        it.get { thread_num }.getShortNumString()
-                                    )
-                                },
-                                content = { user, fluid ->
-                                    UserPostPage(
-                                        uid = user.get { id },
-                                        isThread = true,
-                                        fluid = fluid,
-                                    )
-                                }
-                            ),
-                            UserProfilePageData(
-                                id = "posts",
-                                title = {
-                                    stringResource(
-                                        id = R.string.title_profile_posts_tab,
-                                        it.get { post_num }.getShortNumString()
-                                    )
-                                },
-                                content = { user, fluid ->
-                                    UserPostPage(
-                                        uid = user.get { id },
-                                        isThread = false,
-                                        fluid = fluid,
-                                    )
-                                }
-                            ).takeIf { isSelf },
-                            UserProfilePageData(
-                                id = "concern_forums",
-                                title = {
-                                    stringResource(
-                                        id = R.string.title_profile_concern_forums_tab,
-                                        it.get { my_like_num }.toString()
-                                    )
-                                },
-                                content = { user, fluid ->
-                                    UserLikeForumPage(
-                                        uid = user.get { id },
-                                        fluid = fluid,
-                                    )
-                                }
-                            ),
-                        ).toImmutableList()
-                    }
+                    val pages = remember(isSelf) { profilePages(isSelf) }
                     val pagerState = rememberPagerState { pages.size }
 
                     Box(
@@ -580,60 +531,7 @@ private fun UserProfileContentExpanded(
                         .align(Alignment.TopCenter),
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    val pages = remember(isSelf) {
-                        listOfNotNull(
-                            UserProfilePageData(
-                                id = "threads",
-                                title = {
-                                    stringResource(
-                                        id = R.string.title_profile_threads_tab,
-                                        it.get { thread_num }.getShortNumString()
-                                    )
-                                },
-                                content = { user, expanded ->
-                                    UserPostPage(
-                                        uid = user.get { id },
-                                        isThread = true,
-                                        fluid = expanded,
-                                        enablePullRefresh = expanded,
-                                    )
-                                }
-                            ),
-                            UserProfilePageData(
-                                id = "posts",
-                                title = {
-                                    stringResource(
-                                        id = R.string.title_profile_posts_tab,
-                                        it.get { post_num }.getShortNumString()
-                                    )
-                                },
-                                content = { user, expanded ->
-                                    UserPostPage(
-                                        uid = user.get { id },
-                                        isThread = false,
-                                        fluid = expanded,
-                                        enablePullRefresh = expanded,
-                                    )
-                                }
-                            ).takeIf { isSelf },
-                            UserProfilePageData(
-                                id = "concern_forums",
-                                title = {
-                                    stringResource(
-                                        id = R.string.title_profile_concern_forums_tab,
-                                        it.get { my_like_num }.toString()
-                                    )
-                                },
-                                content = { user, expanded ->
-                                    UserLikeForumPage(
-                                        uid = user.get { id },
-                                        fluid = expanded,
-                                        enablePullRefresh = expanded,
-                                    )
-                                }
-                            ),
-                        ).toImmutableList()
-                    }
+                    val pages = remember(isSelf) { profilePages(isSelf) }
                     val pagerState = rememberPagerState { pages.size }
 
                     UserProfileDetail(
@@ -677,6 +575,51 @@ private fun UserProfileContentExpanded(
             }
         }
     }
+}
+
+// PrivSets values 1/2/3 mean public, friends only and hidden. Unknown values
+// are left to the server, since an empty page isn't evidence of a privacy setting.
+internal fun User.profileRestriction(isSelf: Boolean, forums: Boolean): Int? {
+    if (isSelf) return null
+    return when (if (forums) privSets?.like else privSets?.post) {
+        2 -> if (is_friend == 1) null else R.string.profile_friends_only
+        3 -> if (forums) R.string.profile_forums_hidden else R.string.title_user_hide_post
+        else -> null
+    }
+}
+
+internal fun profilePages(isSelf: Boolean): ImmutableList<UserProfilePageData> {
+    fun posts(threads: Boolean) = UserProfilePageData(
+        id = if (threads) "threads" else "posts",
+        title = {
+            stringResource(
+                if (threads) R.string.title_profile_threads_tab else R.string.title_profile_posts_tab,
+                it.get { if (threads) thread_num else post_num }.getShortNumString(),
+            )
+        },
+        content = { user, expanded ->
+            val restriction = user.get { profileRestriction(isSelf, forums = false) }
+            if (restriction != null) TipScreen(title = { Text(stringResource(restriction)) })
+            else UserPostPage(
+                uid = user.get { id }, isThread = threads, fluid = expanded, enablePullRefresh = expanded,
+            )
+        },
+    )
+    return persistentListOf(
+        posts(true), posts(false),
+        UserProfilePageData(
+            id = "concern_forums",
+            title = { stringResource(R.string.title_profile_concern_forums_tab, it.get { my_like_num }.toString()) },
+            content = { user, expanded ->
+                val restriction = user.get { profileRestriction(isSelf, forums = true) }
+                if (restriction != null) TipScreen(title = { Text(stringResource(restriction)) })
+                else UserLikeForumPage(
+                    uid = user.get { id }, total = user.get { my_like_num },
+                    fluid = expanded, enablePullRefresh = expanded,
+                )
+            },
+        ),
+    )
 }
 
 @Immutable

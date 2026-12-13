@@ -231,4 +231,39 @@ class ReplyEditorTest {
             ThemeUtil.themeState.value = originalTheme
         }
     }
+
+    @Test fun missingForumDoesNotNavigateToAMalformedReplyPath() {
+        val navigator = object : DestinationsNavigator by EmptyDestinationsNavigator {
+            override fun navigate(direction: Direction, onlyIfResumed: Boolean, builder: NavOptionsBuilder.() -> Unit) {
+                error("No reply route until forum data arrives")
+            }
+        }
+        navigator.openReply(ReplyArgs(0, "", 101), "19")
+    }
+
+    @Test fun attachmentsKeepOrderDeduplicateAndRespectTheLimit() {
+        val selected = ReplyUiIntent.AddImage(listOf("a", "a", "b")).reduce(ReplyUiState())
+        val full = ReplyUiIntent.AddImage((1..10).map(Int::toString)).reduce(selected)
+        assertEquals(listOf("a", "b", "1", "2", "3", "4", "5", "6", "7"), full.selectedImageList)
+    }
+
+    @Test fun contentUriDoesNotNeedMediaDataColumnAndIsCleanedEvenWhenUploadFails() {
+        val uri = android.net.Uri.parse("content://test.provider/photo/10")
+        val data = byteArrayOf(1, 2, 3)
+        org.robolectric.Shadows.shadowOf(App.INSTANCE.contentResolver)
+            .registerInputStream(uri, data.inputStream())
+        val uploader = com.huanchengfly.tieba.post.components.ImageUploader("旅行")
+        lateinit var staged: java.io.File
+        val failure = runCatching {
+            runBlocking {
+                uploader.withUploadFile(uri, original = true) { file ->
+                    staged = file
+                    assertTrue(data.contentEquals(file.readBytes()))
+                    throw java.io.IOException("offline")
+                }
+            }
+        }
+        assertTrue(failure.exceptionOrNull() is java.io.IOException)
+        assertTrue(!staged.exists())
+    }
 }

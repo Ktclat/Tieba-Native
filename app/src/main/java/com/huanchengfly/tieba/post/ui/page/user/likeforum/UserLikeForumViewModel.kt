@@ -50,8 +50,8 @@ class UserLikeForumViewModel @Inject constructor() :
                 .map<UserLikeForumBean, UserLikeForumPartialChange.Refresh> {
                     UserLikeForumPartialChange.Refresh.Success(
                         page = 1,
-                        hasMore = it.hasMore == "1",
-                        forums = it.forumList.forumList,
+                        hasMore = it.hasMore == "1" || it.hasMore == "true",
+                        forums = it.visibleSubscriptions(),
                     )
                 }
                 .onStart { emit(UserLikeForumPartialChange.Refresh.Start) }
@@ -63,8 +63,8 @@ class UserLikeForumViewModel @Inject constructor() :
                 .map<UserLikeForumBean, UserLikeForumPartialChange.LoadMore> {
                     UserLikeForumPartialChange.LoadMore.Success(
                         page = page + 1,
-                        hasMore = it.hasMore == "1",
-                        forums = it.forumList.forumList,
+                        hasMore = it.hasMore == "1" || it.hasMore == "true",
+                        forums = it.visibleSubscriptions(),
                     )
                 }
                 .onStart { emit(UserLikeForumPartialChange.LoadMore.Start) }
@@ -127,12 +127,12 @@ sealed interface UserLikeForumPartialChange : PartialChange<UserLikeForumUiState
             }
 
             is Success -> {
-                val uniqueForums = (oldState.forums + forums).distinctBy { it.id }
+                val uniqueForums = (oldState.forums + forums).distinctBy { it.listKey }
                 oldState.copy(
                     isLoadingMore = false,
                     error = null,
                     currentPage = page,
-                    hasMore = hasMore,
+                    hasMore = hasMore && uniqueForums.size > oldState.forums.size,
                     forums = uniqueForums.toImmutableList(),
                 )
             }
@@ -159,7 +159,7 @@ sealed interface UserLikeForumPartialChange : PartialChange<UserLikeForumUiState
 
 @Immutable
 data class UserLikeForumUiState(
-    val isRefreshing: Boolean = false,
+    val isRefreshing: Boolean = true,
     val isLoadingMore: Boolean = false,
     val error: ImmutableHolder<Throwable>? = null,
     val currentPage: Int = 1,

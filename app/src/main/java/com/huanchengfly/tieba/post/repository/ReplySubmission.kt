@@ -3,6 +3,7 @@ package com.huanchengfly.tieba.post.repository
 import com.huanchengfly.tieba.post.api.models.UploadPictureResultBean
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorCode
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
+import com.huanchengfly.tieba.post.components.UploadPictureFailedException
 import com.huanchengfly.tieba.post.arch.GlobalEvent
 import com.huanchengfly.tieba.post.arch.emitGlobalEventSuspend
 import kotlinx.coroutines.CancellationException
@@ -38,7 +39,8 @@ internal data class ReplyRequest(
         append(content)
         for (image in images) {
             if (isNotEmpty()) append('\n')
-            val size = image.picInfo.originPic
+            val size = image.picInfo?.originPic ?: throw UploadPictureFailedException()
+            if (image.picId.isNullOrBlank()) throw UploadPictureFailedException()
             append("#(pic,${image.picId},${size.width},${size.height})")
         }
     }

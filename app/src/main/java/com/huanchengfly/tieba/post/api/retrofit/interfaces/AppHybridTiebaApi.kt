@@ -56,7 +56,7 @@ interface AppHybridTiebaApi {
     fun topicDetailFlow(
         @Query("topic_id") topicId: String,
         @Query("topic_name") topicName: String,
-        @Query("is_new") isNew: Int = 0,
+        @Query("is_new") isNew: Int = 1,
         @Query("is_share") isShare: Int = 1,
         @Query("pn") page: Int,
         @Query("rn") pageSize: Int = 10,

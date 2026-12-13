@@ -13,11 +13,28 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.core.app.ActivityOptionsCompat
+import com.huanchengfly.tieba.post.ui.page.reply.ReplyPageContent
+import com.huanchengfly.tieba.post.ui.page.reply.ReplyViewModel
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import com.huanchengfly.tieba.post.api.models.protos.PbContent
+import com.huanchengfly.tieba.post.api.models.protos.SubPost
+import com.huanchengfly.tieba.post.api.models.protos.subPosts
+import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
+import com.huanchengfly.tieba.post.ui.page.thread.DiscussionSample
+import com.huanchengfly.tieba.post.ui.page.thread.SubPostItem as PreviewReply
+import com.huanchengfly.tieba.post.ui.page.subposts.SubPostItem
+import com.huanchengfly.tieba.post.ui.page.subposts.SubPostItemData
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -410,6 +427,83 @@ class PixelForumGalleryTest {
         } finally {
             send(MotionEvent.ACTION_UP, endX)
         }
+    }
+
+    @Test fun reopenReplyEditorAndAttachAPhotoInTheThreadComposer() {
+        val uri = Uri.fromFile(photo("trail-map"))
+        // Keep the phone offline and supply the same result that Android's picker delivers.
+        val picker = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
+                    dispatchResult(requestCode, android.app.Activity.RESULT_OK, Intent().setData(uri))
+                }
+            }
+        }
+        var mode by mutableIntStateOf(0)
+        val model = ReplyViewModel()
+        installContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
+                ProvideNavigator(EmptyDestinationsNavigator) {
+                    if (mode != 0) Surface(Modifier.fillMaxSize()) {
+                        ReplyPageContent(
+                            viewModel = model, onBack = { mode = 0 }, forumId = 42, forumName = "徒步",
+                            threadId = if (mode == 1) 77L else 0L, accountId = "review",
+                            postId = if (mode == 1) 78L else null,
+                            replyUserName = if (mode == 1) "青禾" else null,
+                            onThreadPublished = if (mode == 2) ({ _: Long -> }) else null,
+                        )
+                    }
+                }
+            }
+        }
+        repeat(4) {
+            compose.runOnIdle { mode = 1 }
+            compose.onNodeWithContentDescription(target.getString(R.string.send_reply)).assertIsNotEnabled()
+            compose.runOnIdle { mode = 0 }
+            compose.waitForIdle()
+        }
+        compose.runOnIdle { mode = 2 }
+        compose.onNodeWithContentDescription(target.getString(R.string.insert_photo)).performClick()
+        compose.waitUntil(8_000) { model.uiState.value.selectedImageList == listOf(uri.toString()) }
+        val remove = compose.onNodeWithContentDescription(target.getString(R.string.desc_remove_image))
+        compose.waitUntil(8_000) { remove.isDisplayed() }
+        compose.capturePhoneReview("post-image-attached")
+        remove.performClick()
+        compose.waitUntil(8_000) { model.uiState.value.selectedImageList.isEmpty() }
+    }
+
+    @Test fun nestedPicturesOpenAtTheTappedReplyIndex() {
+        val child = DiscussionSample.children[1]
+        val reply = child.copy(content = child.content + listOf(
+            PbContent(type = 3, src = Uri.fromFile(photo("trail-map")).toString(), bsize = "720,284"),
+            PbContent(type = 20, src = Uri.fromFile(photo("trail-profile")).toString(), bsize = "720,284"),
+        ))
+        val preview = DiscussionSample.floor.copy(sub_post_list = SubPost(sub_post_list = listOf(reply))).subPosts.single()
+        val expanded = SubPostItemData(reply)
+        installContent {
+            ProvideNavigator(EmptyDestinationsNavigator) {
+                Surface(Modifier.fillMaxSize().statusBarsPadding()) {
+                    Column {
+                        PreviewReply(preview.subPost, preview.subPostContent, preview.renders, 10,
+                            onUserClick = {}, onReplyClick = null, onOpenSubPosts = {}, onMenuCopyClick = null)
+                        SubPostItem(expanded)
+                    }
+                }
+            }
+        }
+        val photos = compose.onAllNodesWithContentDescription(target.getString(R.string.desc_image), useUnmergedTree = true)
+        assertEquals(4, photos.fetchSemanticsNodes().size)
+        photos[3].assertIsDisplayed()
+        compose.waitForIdle()
+        capture("nested-pictures")
+        photos[1].performTouchInput { click() }
+        awaitForeground(target.packageName, "2 / 2")
+        capture("nested-gallery-second", Color.rgb(36, 75, 71))
+        androidx.test.espresso.Espresso.pressBack()
+        photos[2].assertIsDisplayed().performTouchInput { click() }
+        awaitForeground(target.packageName, "1 / 2")
+        capture("nested-gallery-first", Color.rgb(247, 245, 237))
+        androidx.test.espresso.Espresso.pressBack()
     }
 
     @Test fun openTwoPhotosAndSaveAndShareTheVisibleImage() {

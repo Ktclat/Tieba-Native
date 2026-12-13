@@ -9,7 +9,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -41,7 +40,6 @@ import com.huanchengfly.tieba.post.ui.page.user.post.UserPostItem
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
 import com.huanchengfly.tieba.post.utils.TiebaUtil
 import com.ramcosta.composedestinations.navigation.EmptyDestinationsNavigator
-import kotlinx.collections.immutable.persistentListOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -57,7 +55,7 @@ class PixelUserProfileTest {
         val activity = compose.activity
         val profile = User(
             id = 71409, name = "雾岛听风", nameShow = "雾岛听风", tieba_uid = "5986190117",
-            concern_num = 12, fans_num = 78, total_agree_num = 10000, thread_num = 83, my_like_num = 5,
+            concern_num = 12, fans_num = 78, total_agree_num = 10000, thread_num = 83, post_num = 168, my_like_num = 5,
             sex = 2, tb_age = "0.9", ip_address = "四川", intro = "周末在山里散步，也记录沿途的风景。",
         )
         val headline = "雨后的山脊步道重新开放了"
@@ -77,10 +75,7 @@ class PixelUserProfileTest {
                                 Column(Modifier.fillMaxSize().padding(padding)) {
                                     UserProfileDetail(user, Modifier.padding(16.dp).testTag("profile-header"),
                                         onCopyIdClick = { TiebaUtil.copyText(activity, it) })
-                                    val pages = persistentListOf(
-                                        UserProfilePageData("threads", { stringResource(R.string.title_profile_threads_tab, "83") }, { _, _ -> }),
-                                        UserProfilePageData("forums", { stringResource(R.string.title_profile_concern_forums_tab, "5") }, { _, _ -> }),
-                                    )
+                                    val pages = profilePages(isSelf = false)
                                     UserProfileTabRow(user, pages, rememberPagerState { pages.size })
                                     UserPostItem(post, onAgree = {})
                                 }
@@ -101,6 +96,7 @@ class PixelUserProfileTest {
         }
         val nickname = textLayout(profile.nameShow)
         val idLayout = textLayout(id)
+        compose.onNodeWithText(activity.getString(R.string.title_profile_posts_tab, "168"), useUnmergedTree = true).assertIsDisplayed()
         compose.capturePhoneReview("user-profile-hierarchy")
         assertTrue(nickname.layoutInput.style.fontSize.value > idLayout.layoutInput.style.fontSize.value)
         val measured = idLayout.multiParagraph

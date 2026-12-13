@@ -17,7 +17,6 @@ import com.huanchengfly.tieba.post.api.models.protos.User
 import com.huanchengfly.tieba.post.api.models.protos.contentRenders
 import com.huanchengfly.tieba.post.repository.withFloorAuthors
 import com.huanchengfly.tieba.post.api.models.protos.pbFloor.PbFloorResponse
-import com.huanchengfly.tieba.post.api.models.protos.renders
 import com.huanchengfly.tieba.post.api.models.protos.updateAgreeStatus
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorCode
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
@@ -94,12 +93,7 @@ class SubPostsViewModel @Inject constructor() :
                     val forum = checkNotNull(data.forum)
                     val thread = checkNotNull(data.thread)
                     val anti = checkNotNull(data.anti)
-                    val subPosts = data.subpost_list.map {
-                        SubPostItemData(
-                            it.wrapImmutable(),
-                            it.content.renders.toImmutableList(),
-                        )
-                    }.toImmutableList()
+                    val subPosts = data.subpost_list.map { SubPostItemData(it) }.toImmutableList()
                     SubPostsPartialChange.Load.Success(
                         anti.wrapImmutable(),
                         forum.wrapImmutable(),
@@ -125,12 +119,7 @@ class SubPostsViewModel @Inject constructor() :
                 .map<PbFloorResponse, SubPostsPartialChange.LoadMore> { response ->
                     val data = checkNotNull(response.data_).withFloorAuthors()
                     val page = checkNotNull(data.page)
-                    val subPosts = data.subpost_list.map {
-                        SubPostItemData(
-                            it.wrapImmutable(),
-                            it.content.renders.toImmutableList(),
-                        )
-                    }.toImmutableList()
+                    val subPosts = data.subpost_list.map { SubPostItemData(it) }.toImmutableList()
                     SubPostsPartialChange.LoadMore.Success(
                         subPosts,
                         page.current_page < page.total_page,
@@ -407,7 +396,7 @@ data class SubPostItemData(
         subPost: SubPostList,
     ) : this(
         subPost.wrapImmutable(),
-        subPost.content.renders.toImmutableList(),
+        subPost.contentRenders,
         subPost.shouldBlock()
     )
 

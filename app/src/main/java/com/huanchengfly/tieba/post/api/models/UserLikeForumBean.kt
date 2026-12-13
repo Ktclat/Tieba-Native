@@ -38,7 +38,15 @@ data class UserLikeForumBean(
         @SerialName("non-gconforum")
         @SerializedName("non-gconforum")
         val forumList: List<ForumBean> = persistentListOf(),
+        @SerialName("gconforum")
+        @SerializedName("gconforum")
+        val groups: List<ForumBean> = emptyList(),
     )
+
+    // The API may separate forums followed by both accounts from the other subscriptions.
+    fun visibleSubscriptions(): List<ForumBean> =
+        (forumList.forumList + forumList.groups + commonForumList.forumList + commonForumList.groups)
+            .filterNot { it.name.isNullOrBlank() }.distinctBy { it.listKey }
 
     @Immutable
     @Serializable
@@ -73,5 +81,7 @@ data class UserLikeForumBean(
 
         @JvmField
         val slogan: String? = null,
-    )
+    ) {
+        val listKey: String get() = id.takeUnless { it.isBlank() || it == "0" } ?: "name:${name?.trim()}"
+    }
 }

@@ -6,7 +6,6 @@ import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.api.TiebaApi
 import com.huanchengfly.tieba.post.api.models.AgreeBean
 import com.huanchengfly.tieba.post.api.models.protos.PostInfoList
-import com.huanchengfly.tieba.post.api.models.protos.abstractText
 import com.huanchengfly.tieba.post.api.models.protos.updateAgreeStatus
 import com.huanchengfly.tieba.post.api.models.protos.userPost.UserPostResponse
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
@@ -71,7 +70,7 @@ class UserPostViewModel @Inject constructor() :
                 .userPostFlow(uid, 1, isThread)
                 .map<UserPostResponse, UserPostPartialChange.Refresh> {
                     checkNotNull(it.data_)
-                    val postList = it.data_.post_list
+                    val postList = if (it.data_.hide_post == 1) emptyList() else it.data_.post_list
                     UserPostPartialChange.Refresh.Success(
                         currentPage = 1,
                         hasMore = postList.isNotEmpty(),
@@ -87,7 +86,7 @@ class UserPostViewModel @Inject constructor() :
                 .userPostFlow(uid, page + 1, isThread)
                 .map<UserPostResponse, UserPostPartialChange.LoadMore> {
                     checkNotNull(it.data_)
-                    val postList = it.data_.post_list
+                    val postList = if (it.data_.hide_post == 1) emptyList() else it.data_.post_list
                     UserPostPartialChange.LoadMore.Success(
                         currentPage = page + 1,
                         hasMore = postList.isNotEmpty(),
@@ -192,7 +191,7 @@ sealed interface UserPostPartialChange : PartialChange<UserPostUiState> {
                     isLoadingMore = false,
                     error = null,
                     currentPage = currentPage,
-                    hasMore = hasMore,
+                    hasMore = hasMore && uniquePosts.size > oldState.posts.size,
                     posts = uniquePosts
                 )
             }
@@ -305,7 +304,13 @@ private fun List<PostInfoList>.toData(): ImmutableList<PostListItemData> {
             data = postInfo.wrapImmutable(),
             contents = postInfo.content.map {
                 PostContentData(
-                    contentText = it.post_content.abstractText,
+                    contentText = it.post_content.joinToString("") { part ->
+                        when {
+                            part.src.isNotBlank() || part.type == 3 || part.type == 20 -> "[图片]"
+                            part.type == 10 -> "[语音]"
+                            else -> part.text
+                        }
+                    },
                     createTime = it.create_time,
                     postId = it.post_id,
                     isSubPost = (it.post_type == 1L),

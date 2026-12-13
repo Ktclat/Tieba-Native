@@ -12,6 +12,7 @@ import androidx.compose.ui.text.withStyle
 import com.huanchengfly.tieba.post.App
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.arch.wrapImmutable
+import com.huanchengfly.tieba.post.models.PhotoViewData
 import com.huanchengfly.tieba.post.models.PicItem
 import com.huanchengfly.tieba.post.ui.common.PbContentRender
 import com.huanchengfly.tieba.post.ui.common.PicContentRender
@@ -202,8 +203,10 @@ val List<PbContent>.renders: ImmutableList<PbContentRender>
 
         forEach {
             when (it.type) {
-                0, 9, 27 -> {
-                    renders.appendText(it.text)
+                0, 9, 18, 27, 40 -> {
+                    if (it.text.trim() == "[图片]" && it.pictureSource().isNotBlank()) {
+                        renders.add(it.asPicture())
+                    } else renders.appendText(it.text)
                 }
 
                 1 -> {
@@ -236,21 +239,9 @@ val List<PbContent>.renders: ImmutableList<PbContentRender>
                     renders.appendText(emoticonText)
                 }
 
-                3 -> {
-                    val (width, height) = it.mediaSize()
-                    val thumbnail = it.picUrl
-                    val fullSize = it.originSrc.ifBlank { it.bigCdnSrc.ifBlank { it.bigSrc.ifBlank { thumbnail } } }
-                    renders.add(
-                        PicContentRender(
-                            picUrl = thumbnail,
-                            originUrl = fullSize,
-                            showOriginBtn = it.showOriginalBtn == 1,
-                            originSize = it.originSize,
-                            picId = ImageUtil.getPicId(fullSize),
-                            width = width,
-                            height = height
-                        )
-                    )
+                3, 20 -> {
+                    if (it.pictureSource().isBlank()) renders.appendText("[图片]")
+                    else renders.add(it.asPicture())
                 }
 
                 4 -> {
@@ -311,52 +302,60 @@ val List<PbContent>.renders: ImmutableList<PbContentRender>
                 10 -> {
                     renders.add(VoiceContentRender(it.voiceMD5, it.duringTime))
                 }
-
-                20 -> {
-                    val (width, height) = it.mediaSize()
-                    renders.add(
-                        PicContentRender(
-                            picUrl = it.src,
-                            originUrl = it.src,
-                            showOriginBtn = it.showOriginalBtn == 1,
-                            originSize = it.originSize,
-                            picId = ImageUtil.getPicId(it.src),
-                            width = width,
-                            height = height
-                        )
-                    )
-                }
             }
         }
 
         return renders.toImmutableList()
     }
 
+private fun PbContent.pictureSource(): String =
+    listOf(originSrc, bigCdnSrc, bigSrc, dynamic_, cdnSrc, cdnSrcActive, src, _static)
+        .firstOrNull { it.isNotBlank() }.orEmpty()
+
+private fun PbContent.asPicture(): PicContentRender {
+    val (w, h) = mediaSize()
+    val full = pictureSource()
+    val thumbnail = if (type == 20) src else picUrl
+    return PicContentRender(
+        picUrl = thumbnail.ifBlank { full }, originUrl = full,
+        showOriginBtn = showOriginalBtn == 1, originSize = originSize,
+        picId = ImageUtil.getPicId(full), width = w, height = h,
+    )
+}
+
 val Post.contentRenders: ImmutableList<PbContentRender>
-    get() {
-        val renders = content.renders
-        val pictures = buildList {
-            for (image in renders) {
-                if (image !is PicContentRender || image.originUrl.isBlank()) continue
-                add(PicItem(
-                    picId = image.picId,
-                    picIndex = size + 1,
-                    url = image.picUrl,
-                    originUrl = image.originUrl,
-                    showOriginBtn = image.showOriginBtn,
-                    originSize = image.originSize,
-                    postId = id,
-                ))
-            }
+    get() = content.renders.withGallery(id, this)
+
+internal val SubPostList.contentRenders: ImmutableList<PbContentRender>
+    get() = content.renders.withGallery(id)
+
+private fun ImmutableList<PbContentRender>.withGallery(postId: Long, post: Post? = null): ImmutableList<PbContentRender> {
+    if (none { it is PicContentRender }) return this
+    val pictures = buildList {
+        for (image in this@withGallery) {
+            if (image !is PicContentRender) continue
+            add(PicItem(
+                picId = image.picId,
+                picIndex = size + 1,
+                url = image.picUrl,
+                originUrl = image.originUrl,
+                showOriginBtn = image.showOriginBtn,
+                originSize = image.originSize,
+                postId = postId,
+            ))
         }
-        if (pictures.isEmpty()) return renders
-        var index = 0
-        return renders.map { render ->
-            if (render is PicContentRender && render.originUrl.isNotBlank()) {
-                render.copy(photoViewData = getPhotoViewData(this, pictures, index++))
-            } else render
-        }.toImmutableList()
     }
+    var index = 0
+    return map { render ->
+        if (render !is PicContentRender) render else {
+            // Nested replies have their own gallery. Fetching the parent album loses the target.
+            val gallery = if (post == null) PhotoViewData(picItems = pictures, index = index)
+                else getPhotoViewData(post, pictures, index)
+            index++
+            render.copy(photoViewData = gallery)
+        }
+    }.toImmutableList()
+}
 
 val User.displayPortrait: String
     get() = portrait.ifBlank { portraith }
@@ -373,19 +372,19 @@ val Post.subPostContents: ImmutableList<AnnotatedString>
 
 val Post.subPosts: ImmutableList<SubPostItemData>
     get() = sub_post_list?.sub_post_list?.map {
-        SubPostItemData(
-            it.wrapImmutable(),
-            it.previewBody
-        )
+        val renders = it.contentRenders
+        SubPostItemData(it.wrapImmutable(), renders.previewText(), renders = renders)
     }?.toImmutableList() ?: persistentListOf()
 
 internal val SubPostList.previewBody: AnnotatedString
-    get() = buildAnnotatedString {
-        content.renders.forEach { render ->
-            val text = render.toAnnotationString()
-            if (text.isEmpty()) append(render.toString()) else append(text)
-        }
+    get() = content.renders.previewText()
+
+private fun List<PbContentRender>.previewText() = buildAnnotatedString {
+    this@previewText.forEach { render ->
+        val text = render.toAnnotationString()
+        if (text.isEmpty()) append(render.toString()) else append(text)
     }
+}
 
 @OptIn(ExperimentalTextApi::class)
 fun SubPostList.getContentText(threadAuthorId: Long? = null): AnnotatedString {

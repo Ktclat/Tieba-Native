@@ -27,6 +27,10 @@ import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.api.models.protos.PbContent
 import com.huanchengfly.tieba.post.api.models.protos.PostInfoList
 import com.huanchengfly.tieba.post.api.models.protos.User
+import com.huanchengfly.tieba.post.api.models.protos.PrivSets
+import com.huanchengfly.tieba.post.api.models.UserLikeForumBean
+import com.huanchengfly.tieba.post.ui.page.user.likeforum.UserLikeForumPartialChange
+import com.huanchengfly.tieba.post.ui.page.user.likeforum.UserLikeForumUiState
 import com.huanchengfly.tieba.post.arch.wrapImmutable
 import com.huanchengfly.tieba.post.ui.AppContextRule
 import com.huanchengfly.tieba.post.ui.common.theme.compose.TiebaLiteTheme
@@ -132,5 +136,31 @@ class UserProfileLayoutTest {
         compose.onNodeWithText("$title\n$title，从曝光开始。", useUnmergedTree = true).assertIsDisplayed()
         compose.runOnIdle { item = initial.copy(is_ntitle = 1) }
         compose.onNodeWithText(title, useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test fun profileHasIndependentPostAndForumPermissionsForVisitorsAndOwners() {
+        assertEquals(listOf("threads", "posts", "concern_forums"), profilePages(false).map { it.id })
+        val limited = User(privSets = PrivSets(like = 3, post = 2))
+        assertEquals(R.string.profile_friends_only, limited.profileRestriction(isSelf = false, forums = false))
+        assertEquals(R.string.profile_forums_hidden, limited.profileRestriction(isSelf = false, forums = true))
+        assertEquals(null, limited.copy(is_friend = 1).profileRestriction(isSelf = false, forums = false))
+        assertEquals(null, limited.profileRestriction(isSelf = true, forums = true))
+        assertEquals(null, User().profileRestriction(isSelf = false, forums = true))
+    }
+
+    @Test fun subscriptionGroupsAreMergedWithoutCollapsingUnnamedIdsOrRepeatedPages() {
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; isLenient = true }
+        val subscriptions = json.decodeFromString<UserLikeForumBean>("""
+            {"forum_list":{"non-gconforum":[{"id":"7","name":"摄影"},{"name":"手机"}],
+                           "gconforum":[{"name":"旅行"}]},
+             "common_forum_list":{"non-gconforum":[{"id":"7","name":"摄影"},{"id":"8","name":"天文"}]}}
+        """.trimIndent()).visibleSubscriptions()
+        assertEquals(listOf("摄影", "手机", "旅行", "天文"), subscriptions.map { it.name })
+        val first = UserLikeForumPartialChange.Refresh
+            .Success(1, true, subscriptions).reduce(UserLikeForumUiState())
+        val second = UserLikeForumPartialChange.LoadMore
+            .Success(2, true, subscriptions).reduce(first)
+        assertEquals(first.forums, second.forums)
+        assertFalse(second.hasMore)
     }
 }

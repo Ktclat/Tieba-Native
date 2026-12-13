@@ -68,6 +68,13 @@ class ReplySubmissionTest {
         assertTrue(body.sort().isOneShot())
     }
 
+    @Test fun anIntermediateUploadChunkCannotBeSentAsAnImage() {
+        val ack = kotlinx.serialization.json.Json.decodeFromString<UploadPictureResultBean>(
+            """{"error_code":"0","error_msg":"","chunkNo":"1"}"""
+        )
+        assertThrows(TiebaException::class.java) { draft.contentWithImages(listOf(ack)) }
+    }
+
     @Test
     fun attachmentsKeepTheRecipientAndDoNotReplaceTheDraftText() {
         val pic = PicInfoItem("128", "96", "jpg", "")

@@ -14,7 +14,6 @@ import com.huanchengfly.tieba.post.arch.GlobalEvent
 import com.huanchengfly.tieba.post.components.ImageUploader
 import com.huanchengfly.tieba.post.models.database.Account
 import com.huanchengfly.tieba.post.utils.AccountUtil
-import com.huanchengfly.tieba.post.utils.FileUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.single
 import kotlinx.coroutines.withContext
@@ -34,10 +33,11 @@ internal object AddPostRepository {
         }
         if (request.content.isBlank() && request.imageUris.isEmpty()) throw TiebaUnknownException
         val images = if (request.imageUris.isEmpty()) emptyList() else {
-            ImageUploader(request.forumName).uploadImages(
-                request.imageUris.map { FileUtil.getRealPathFromUri(App.INSTANCE, Uri.parse(it)) },
-                request.isOriginImage,
-            ).single()
+            val uploader = ImageUploader(request.forumName)
+            request.imageUris.map { selected ->
+                activeAccount(accountId)
+                uploader.uploadImage(Uri.parse(selected), request.isOriginImage)
+            }
         }
         val account = activeAccount(accountId)
         val content = request.contentWithImages(images)

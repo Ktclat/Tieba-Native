@@ -207,7 +207,7 @@ fun UserPostPage(
                     fluid = fluid,
                     lazyListState = lazyListState,
                     onClickItem = { threadId, postId, isSubPost ->
-                        if (postId == null) {
+                        if (postId == null || postId <= 0L) {
                             navigator.navigate(ThreadPageDestination(threadId))
                         } else {
                             if (isSubPost) {
@@ -394,7 +394,7 @@ fun UserPostItem(
                     modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
                 ) {
                     Text(
-                        text = item.get { title },
+                        text = item.get { title.ifBlank { forum_name } }.ifBlank { stringResource(R.string.btn_open_origin_thread) },
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         style = MaterialTheme.typography.bodyMedium,
                     )

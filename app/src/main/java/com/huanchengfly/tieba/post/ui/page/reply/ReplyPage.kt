@@ -8,7 +8,6 @@ import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Build
-import android.util.Log
 import android.util.TypedValue
 import android.view.ContextThemeWrapper
 import android.view.View
@@ -72,7 +71,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -94,10 +92,7 @@ import androidx.core.widget.addTextChangedListener
 import com.github.panpf.sketch.compose.AsyncImage
 import com.google.android.material.textfield.TextInputLayout
 import com.huanchengfly.tieba.post.R
-import com.huanchengfly.tieba.post.arch.GlobalEvent
 import com.huanchengfly.tieba.post.arch.collectPartialAsState
-import com.huanchengfly.tieba.post.arch.emitGlobalEvent
-import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.pxToDpFloat
 import com.huanchengfly.tieba.post.repository.ReplyRequest
@@ -110,27 +105,29 @@ import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyPanelType.EMOJI
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyPanelType.IMAGE
 import com.huanchengfly.tieba.post.ui.page.reply.ReplyPanelType.NONE
-import com.huanchengfly.tieba.post.ui.utils.imeNestedScroll
+import androidx.compose.foundation.layout.imeNestedScroll
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import com.huanchengfly.tieba.post.App
+import kotlinx.coroutines.CancellationException
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyBackHandler
 import com.huanchengfly.tieba.post.ui.widgets.edittext.widget.UndoableEditText
 import com.huanchengfly.tieba.post.utils.AccountUtil
 import com.huanchengfly.tieba.post.utils.Emoticon
 import com.huanchengfly.tieba.post.utils.EmoticonManager
-import com.huanchengfly.tieba.post.utils.PickMediasRequest
 import com.huanchengfly.tieba.post.utils.StringUtil
 import com.huanchengfly.tieba.post.utils.appPreferences
 import com.huanchengfly.tieba.post.utils.hideKeyboard
 import com.huanchengfly.tieba.post.utils.showKeyboard
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
-import java.util.UUID
 import kotlin.math.max
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.launch
 
 data class ReplyArgs(
     val forumId: Long,
@@ -145,12 +142,16 @@ data class ReplyArgs(
 )
 
 internal fun DestinationsNavigator.openReply(args: ReplyArgs, accountId: String?) {
+    if (args.forumId <= 0 || args.forumName.isBlank() || args.threadId <= 0) {
+        App.INSTANCE.toastShort(R.string.reply_missing_forum)
+        return
+    }
     navigate(ReplyPageDestination(
         forumId = args.forumId, forumName = args.forumName, threadId = args.threadId,
         postId = args.postId, subPostId = args.subPostId, replyUserId = args.replyUserId,
-        replyUserName = args.replyUserName, replyUserPortrait = args.replyUserPortrait,
+        replyUserName = args.replyUserName, replyUserPortrait = args.replyUserPortrait?.takeIf { it.isNotBlank() },
         tbs = args.tbs.takeIf { accountId != null }, tbsAccountId = accountId,
-    ))
+    ), onlyIfResumed = true)
     if (accountId == null) navigate(LoginPageDestination)
 }
 
@@ -175,6 +176,15 @@ internal fun ReplyPageContent(
     onThreadPublished: ((Long) -> Unit)? = null,
 ) {
     val newThread = onThreadPublished != null
+    val context = LocalContext.current
+    suspend fun readDraft(target: ReplyDrafts.Target): String? = try {
+        ReplyDrafts.read(target)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        context.toastShort(R.string.reply_draft_unavailable)
+        null
+    }
     val draft = remember(accountId, forumId, threadId, postId, subPostId) {
         if (newThread) ReplyDrafts.threadTarget(accountId, forumId)
         else ReplyDrafts.target(accountId, threadId, postId, subPostId)
@@ -188,12 +198,10 @@ internal fun ReplyPageContent(
     var titleEdited by remember(titleDraft) { mutableStateOf(false) }
     LaunchedEffect(newThread, titleDraft) {
         if (newThread) {
-            val saved = ReplyDrafts.read(titleDraft)
+            val saved = readDraft(titleDraft)
             if (!titleEdited) title = saved.orEmpty()
         }
     }
-    val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
     val submission by viewModel.submission.collectAsState()
     val isReplying = submission is ReplySubmissionState.Sending ||
         submission is ReplySubmissionState.Sent || submission is ReplySubmissionState.ThreadPublished
@@ -225,14 +233,14 @@ internal fun ReplyPageContent(
             val end = selectionEnd.coerceIn(0, buffer.length)
             val from = minOf(start, end)
             buffer.replace(from, maxOf(start, end), StringUtil.getEmoticonContent(this, text))
-            setSelection(from + text.length)
+            setSelection((from + text.length).coerceAtMost(buffer.length))
         }
     }
 
     var curText by remember(draft) { mutableStateOf("") }
     var edited by remember(draft) { mutableStateOf(false) }
     LaunchedEffect(draft) {
-        val saved = ReplyDrafts.read(draft)
+        val saved = readDraft(draft)
         if (edited || saved.isNullOrEmpty()) return@LaunchedEffect
         val editor = editTextView
         if (editor == null) {
@@ -240,9 +248,9 @@ internal fun ReplyPageContent(
             waitEditTextToSet = true
         } else {
             editor.post {
-                if (!edited && editTextView === editor) {
+                if (editor.isAttachedToWindow && !edited && editTextView === editor) {
                     editor.setText(StringUtil.getEmoticonContent(editor, saved))
-                    editor.setSelection(saved.length)
+                    editor.setSelection(editor.length())
                 }
             }
         }
@@ -273,8 +281,7 @@ internal fun ReplyPageContent(
 
     fun showKeyboard() {
         editTextView?.apply {
-            showKeyboard(context, this)
-            requestFocus()
+            if (isAttachedToWindow) showKeyboard(context, this)
         }
         keyboardController?.show()
     }
@@ -368,6 +375,27 @@ internal fun ReplyPageContent(
         ))
     }
 
+    fun acceptImages(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        viewModel.send(ReplyUiIntent.AddImage(uris.map(Uri::toString)))
+        viewModel.send(ReplyUiIntent.SwitchPanel(IMAGE))
+    }
+
+    // Keep the result registered for the lifetime of the editor, including IME/panel changes.
+    val documents = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), ::acceptImages)
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(MAX_POST_IMAGES), ::acceptImages,
+    )
+    fun chooseImages() {
+        hideKeyboard()
+        try {
+            if (context.appPreferences.doNotUsePhotoPicker) documents.launch(arrayOf("image/*"))
+            else picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        } catch (_: ActivityNotFoundException) {
+            context.toastShort(R.string.reply_no_picker)
+        }
+    }
+
     val textFieldScrollState = rememberScrollState()
 
     val parentModifier = Modifier.fillMaxSize().navigationBarsPadding().then(
@@ -435,7 +463,7 @@ internal fun ReplyPageContent(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .imeNestedScroll(textFieldScrollState),
+                .imeNestedScroll(),
         ) {
             Box(
                 modifier = Modifier
@@ -473,7 +501,7 @@ internal fun ReplyPageContent(
                             }
                             setOnFocusChangeListener { _, hasFocus ->
                                 if (hasFocus) {
-                                    switchToPanel(NONE)
+                                    viewModel.send(ReplyUiIntent.SwitchPanel(NONE))
                                 }
                             }
                             addTextChangedListener(
@@ -491,7 +519,7 @@ internal fun ReplyPageContent(
                             if (waitEditTextToSet) {
                                 waitEditTextToSet = false
                                 this.setText(StringUtil.getEmoticonContent(this, initialText))
-                                this.setSelection(initialText.length)
+                                this.setSelection(length())
                             }
                         }
                         input
@@ -547,7 +575,7 @@ internal fun ReplyPageContent(
             }
             if (postId == null || postId == 0L) {
                 IconButton(
-                    onClick = { switchToPanel(IMAGE) },
+                    onClick = { if (selectedImageList.isEmpty()) chooseImages() else switchToPanel(IMAGE) },
                     enabled = !isReplying,
                     shapes = IconButtonDefaults.shapes(),
                 ) {
@@ -618,9 +646,7 @@ internal fun ReplyPageContent(
                     IMAGE -> {
                         ImagePanel(
                             selectedImages = selectedImageList,
-                            onNewImageSelected = { uris ->
-                                viewModel.send(ReplyUiIntent.AddImage(uris.map { it.toString() }))
-                            },
+                            onChooseImages = ::chooseImages,
                             onRemoveImage = {
                                 viewModel.send(ReplyUiIntent.RemoveImage(it))
                             },
@@ -646,15 +672,17 @@ internal fun ReplyPageContent(
         }
     }
 
-    DisposableEffect(editTextView) {
-        if (editTextView != null) {
-            showKeyboard()
-        }
-
-        onDispose {
-            if (editTextView != null) {
-                hideKeyboard()
+    val editor = editTextView
+    DisposableEffect(editor) {
+        val focus = Runnable {
+            if (editor?.isAttachedToWindow == true && viewModel.uiState.value.replyPanelType == NONE) {
+                showKeyboard(context, editor)
             }
+        }
+        editor?.post(focus)
+        onDispose {
+            editor?.removeCallbacks(focus)
+            if (editor?.hasFocus() == true) hideKeyboard(context, editor)
         }
     }
 
@@ -781,21 +809,12 @@ private fun EmoticonPanel(
 @Composable
 private fun ImagePanel(
     selectedImages: ImmutableList<String>,
-    onNewImageSelected: (List<Uri>) -> Unit,
+    onChooseImages: () -> Unit,
     onRemoveImage: (Int) -> Unit,
     isOriginImage: Boolean,
     onIsOriginImageChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val id = remember { UUID.randomUUID().toString() }
-    val coroutineScope = rememberCoroutineScope()
-    onGlobalEvent<GlobalEvent.SelectedImages>(
-        coroutineScope,
-        filter = { it.id == id }
-    ) {
-        onNewImageSelected(it.images)
-    }
-
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.Center
@@ -806,9 +825,6 @@ private fun ImagePanel(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-//            item {
-//                Spacer(modifier = Modifier.width(16.dp))
-//            }
             itemsIndexed(selectedImages) { index, imageUri ->
                 Box {
                     AsyncImage(
@@ -831,14 +847,10 @@ private fun ImagePanel(
                     }
                 }
             }
-            if (selectedImages.size < 9) {
+            if (selectedImages.size < MAX_POST_IMAGES) {
                 item {
                     Surface(
-                        onClick = {
-                            coroutineScope.emitGlobalEvent(
-                                GlobalEvent.StartSelectImages(id, 9 - selectedImages.size, PickMediasRequest.ImageOnly)
-                            )
-                        },
+                        onClick = onChooseImages,
                         modifier = Modifier.fillMaxHeight().aspectRatio(1f),
                         shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.surfaceContainer,

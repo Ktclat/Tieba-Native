@@ -685,4 +685,17 @@
     <string name="hot_topics_empty">暂无上榜话题</string>
     <string name="hot_threads_empty">这个分类暂无帖子</string>
     <string name="hot_threads_load_error">暂时无法加载热帖</string>
+    <string name="profile_forums_unavailable">主页显示关注了 %1$d 个吧，当前没有可查看的列表。可能与隐私设置或数据同步有关。</string>
+    <string name="profile_forums_empty">暂无关注的吧</string>
+    <string name="profile_forums_partial">主页显示关注了 %1$d 个吧，贴吧目前只返回了 %2$d 个。</string>
+    <string name="profile_forums_filtered">本地规则已隐藏 %1$d 个吧</string>
+    <string name="profile_forums_next">继续加载</string>
+    <string name="hot_topic_heat">热度 %1$s</string>
+    <string name="hot_topic_thread_likes">%1$s 赞</string>
+    <string name="hot_topic_more">加载更多帖子</string>
+    <string name="reply_missing_forum">帖子信息还不完整，请刷新后再回复</string>
+    <string name="reply_draft_unavailable">暂时无法读取草稿</string>
+    <string name="reply_no_picker">未找到可用的图片选择器</string>
+    <string name="profile_friends_only">仅好友可见</string>
+    <string name="profile_forums_hidden">该用户已隐藏关注的吧</string>
 </resources>

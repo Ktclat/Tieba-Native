@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -60,6 +62,7 @@ internal data class HotTopicDetailState(
     val details: TopicDetailDataBean? = null,
     val loading: Boolean = false,
     val failed: Boolean = false,
+    val pageSize: Int = 30,
 )
 
 internal class HotTopicDetailViewModel : ViewModel() {
@@ -72,18 +75,31 @@ internal class HotTopicDetailViewModel : ViewModel() {
 
     fun load(id: Long, name: String) {
         if (state.value.loading) return
-        mutableState.value = HotTopicDetailState(loading = true)
+        val previous = state.value
+        // This endpoint rejects pn > 1. It serves an expanding prefix for larger rn.
+        val size = if (previous.details == null) 30 else (previous.pageSize + 30).coerceAtMost(100)
+        mutableState.value = previous.copy(loading = true, failed = false)
         viewModelScope.launch {
             try {
                 val response = RetrofitTiebaApi.HYBRID_TIEBA_API.topicDetailFlow(
-                    topicId = id.toString(), topicName = name, page = 1,
+                    topicId = id.toString(), topicName = name, page = 1, pageSize = size,
                 ).first()
                 check(response.errorCode == 0)
-                mutableState.value = HotTopicDetailState(details = checkNotNull(response.data))
+                val incoming = checkNotNull(response.data)
+                val existing = previous.details?.relatedThreads?.threads.orEmpty()
+                val merged = (existing + incoming.relatedThreads.threads)
+                    .filter { (it.thread?.id ?: 0) > 0 }.distinctBy { it.thread?.id }
+                mutableState.value = HotTopicDetailState(
+                    details = incoming.copy(
+                        relatedThreads = incoming.relatedThreads.copy(threads = merged),
+                        hasMore = incoming.hasMore && merged.size > existing.size && size < 100,
+                    ),
+                    pageSize = size,
+                )
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
-                mutableState.value = HotTopicDetailState(failed = true)
+                mutableState.value = previous.copy(failed = true)
             }
         }
     }
@@ -159,16 +175,19 @@ internal fun HotTopicDetailContent(
                     if (picture.isNotBlank()) {
                         NetworkImage(
                             picture, null,
-                            modifier = Modifier.fillMaxWidth().aspectRatio(2.35f).clip(MaterialTheme.shapes.large),
+                            modifier = Modifier.fillMaxWidth().aspectRatio(2.8f).clip(MaterialTheme.shapes.large),
                             contentScale = ContentScale.Crop,
                         )
                     }
-                    Text(info?.name.orEmpty().ifBlank { topicName }, style = MaterialTheme.typography.headlineSmall)
+                    Text(info?.name.orEmpty().ifBlank { topicName }, style = MaterialTheme.typography.titleLarge)
                     val description = info?.description.orEmpty().ifBlank { topicDescription }
                     if (description.isNotBlank()) Text(description, style = MaterialTheme.typography.bodyMedium)
                     if (info != null) {
                         Text(
-                            stringResource(R.string.hot_topic_discussions, info.discussionCount.getShortNumString()),
+                            listOfNotNull(
+                                info.interactions?.let { stringResource(R.string.hot_topic_heat, info.discussionCount.getShortNumString()) },
+                                stringResource(R.string.hot_topic_discussions, (info.interactions ?: info.discussionCount).getShortNumString()),
+                            ).joinToString("  ·  "),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.labelMedium,
                         )
@@ -190,7 +209,7 @@ internal fun HotTopicDetailContent(
             }
             if (state.details != null) item {
                 Text(stringResource(R.string.hot_related_threads), style = MaterialTheme.typography.titleMedium)
-                if (threads.isEmpty() && !state.loading) {
+                if (threads.isEmpty() && !state.loading && !state.failed) {
                     Text(
                         stringResource(if (candidates.isEmpty()) R.string.hot_topic_no_threads else R.string.local_rules_filtered_page),
                         style = MaterialTheme.typography.bodyMedium,
@@ -204,13 +223,29 @@ internal fun HotTopicDetailContent(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 ) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(thread.title.ifBlank { stringResource(R.string.hot_related_thread) }, style = MaterialTheme.typography.titleMedium)
-                        if (thread.summary.isNotBlank()) {
-                            Text(thread.summary, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        val byline = listOf(thread.forumName, thread.author?.let { it.displayName.ifBlank { it.name } }.orEmpty())
+                            .filter(String::isNotBlank).joinToString(" · ")
+                        if (byline.isNotBlank()) Text(
+                            byline, style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(thread.title.ifBlank { thread.summary.ifBlank { stringResource(R.string.hot_related_thread) } },
+                                    style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                if (thread.title.isNotBlank() && thread.summary.isNotBlank() && thread.title != thread.summary) {
+                                    Text(thread.summary, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            val preview = thread.media.firstOrNull()?.let { it.thumbnail.ifBlank { it.picture } }
+                            if (!preview.isNullOrBlank()) NetworkImage(
+                                preview, null, modifier = Modifier.size(84.dp).clip(MaterialTheme.shapes.medium),
+                                contentScale = ContentScale.Crop,
+                            )
                         }
                         val replies = stringResource(R.string.hot_topic_thread_replies, thread.replyCount.getShortNumString())
                         Text(
-                            listOf(thread.forumName, replies).filter(String::isNotBlank).joinToString(" · "),
+                            stringResource(R.string.hot_topic_thread_likes, thread.likes.getShortNumString()) + " · " + replies,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -218,7 +253,10 @@ internal fun HotTopicDetailContent(
                 }
             }
             if (state.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            if (state.failed || state.details?.hasMore == true || state.details != null && candidates.isEmpty()) item {
+            if (!state.loading && !state.failed && state.details?.hasMore == true) item {
+                TextButton(onClick = onLoad, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.hot_topic_more)) }
+            }
+            if (state.failed || !state.loading && state.details != null && candidates.isEmpty()) item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (state.failed) Text(stringResource(R.string.hot_topic_load_error))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.material3.LocalTextStyle
@@ -143,6 +144,19 @@ data class PicContentRender(
                 .aspectRatio(width * 1f / height),
             photoViewData = photoViewData,
             contentScale = ContentScale.Crop
+        )
+    }
+
+    @Composable
+    fun NestedPicture(compact: Boolean) {
+        NetworkImage(
+            imageUri = picUrl,
+            contentDescription = stringResource(R.string.desc_image),
+            modifier = Modifier.widthIn(max = if (compact) 152.dp else 280.dp)
+                .fillMaxWidth().aspectRatio((width.toFloat() / height).coerceIn(.8f, 2f))
+                .clip(MaterialTheme.shapes.medium),
+            photoViewData = photoViewData,
+            contentScale = ContentScale.Crop,
         )
     }
 

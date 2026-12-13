@@ -1290,6 +1290,7 @@ data class SubPostItemData(
     val subPost: ImmutableHolder<SubPostList>,
     val subPostContent: AnnotatedString,
     val blocked: Boolean = subPost.get { shouldBlock() },
+    val renders: ImmutableList<PbContentRender> = persistentListOf(),
 ) {
     val id: Long
         get() = subPost.get { id }

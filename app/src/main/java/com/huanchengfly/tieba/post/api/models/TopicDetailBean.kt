@@ -24,6 +24,7 @@ data class TopicInfoBean(
     @SerialName("topic_desc") val description: String = "",
     @SerialName("discuss_num") val discussionCount: Long = 0,
     @SerialName("topic_image") val image: String = "",
+    @SerialName("interaction_num_page") val interactions: Long? = null,
 )
 
 @Serializable
@@ -56,6 +57,14 @@ data class TopicThreadBean(
     @SerialName("abstract") val summary: String = "",
     @SerialName("reply_num") val replyCount: Long = 0,
     val author: TopicAuthorBean? = null,
+    @SerialName("agree_num") val likes: Long = 0,
+    val media: List<TopicMediaBean> = emptyList(),
+)
+
+@Serializable
+data class TopicMediaBean(
+    @SerialName("small_pic") val thumbnail: String = "",
+    @SerialName("big_pic") val picture: String = "",
 )
 
 @Serializable

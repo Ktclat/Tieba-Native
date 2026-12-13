@@ -50,6 +50,7 @@ import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.arch.wrapImmutable
 import com.huanchengfly.tieba.post.ui.common.LocalContentBlockRules
 import com.huanchengfly.tieba.post.ui.common.theme.compose.LocalDisplayPreferences
+import com.huanchengfly.tieba.post.ui.common.PicContentRender
 import com.huanchengfly.tieba.post.ui.common.TextContentRender
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
@@ -588,6 +589,8 @@ internal fun SubPostItem(
                 contentRenders.fastForEachIndexed { index, render ->
                     if (index == 0 && directed != null) {
                         if (directed.body.isNotEmpty()) TextContentRender(directed.body).Render()
+                    } else if (render is PicContentRender) {
+                        render.NestedPicture(compact = false)
                     } else {
                         render.Render()
                     }

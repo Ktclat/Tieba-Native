@@ -18,6 +18,8 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
+internal const val MAX_POST_IMAGES = 9
+
 enum class ReplyPanelType {
     NONE,
     EMOJI,
@@ -51,7 +53,7 @@ sealed interface ReplyUiIntent : UiIntent, PartialChange<ReplyUiState> {
 
     override fun reduce(oldState: ReplyUiState): ReplyUiState = when (this) {
         is SwitchPanel -> oldState.copy(replyPanelType = panelType)
-        is AddImage -> oldState.copy(selectedImageList = (oldState.selectedImageList + imageUris).toImmutableList())
+        is AddImage -> oldState.copy(selectedImageList = (oldState.selectedImageList + imageUris).distinct().take(MAX_POST_IMAGES).toImmutableList())
         is RemoveImage -> oldState.copy(selectedImageList = oldState.selectedImageList.filterIndexed { i, _ -> i != imageIndex }.toImmutableList())
         is ToggleIsOriginImage -> oldState.copy(isOriginImage = isOriginImage)
     }

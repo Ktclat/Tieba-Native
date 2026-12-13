@@ -13,6 +13,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.huanchengfly.tieba.post.App
 import com.huanchengfly.tieba.post.api.models.protos.PbContent
+import com.huanchengfly.tieba.post.api.models.protos.Post
+import com.huanchengfly.tieba.post.api.models.protos.SubPost
+import com.huanchengfly.tieba.post.api.models.protos.subPosts
+import com.huanchengfly.tieba.post.ui.common.PicContentRender
 import com.huanchengfly.tieba.post.api.models.protos.SubPostList
 import com.huanchengfly.tieba.post.api.models.protos.User
 import com.huanchengfly.tieba.post.api.models.protos.renders
@@ -77,5 +81,27 @@ class SubPostRecipientActionsTest {
             assertEquals(listOf(71L), opened)
             assertEquals(listOf("回复 @山月：傍晚再试试。\n补一条记录。"), copied)
         }
+    }
+
+    @Test fun previewAndExpandedPicturesUseTheSameReplyLocalGallery() {
+        ThemeUtils.init(App.ThemeDelegate)
+        val reply = SubPostList(id = 71, content = listOf(
+            PbContent(text = "回复 @山月：看图"),
+            PbContent(type = 3, src = "https://example.org/s.jpg", originSrc = "https://example.org/o.jpg"),
+            PbContent(text = "另一张"),
+            PbContent(type = 20, src = "https://example.org/2.jpg"),
+        ))
+        val parent = Post(sub_post_list = SubPost(sub_post_list = listOf(reply)))
+        val preview = parent.subPosts.single()
+        val expanded = SubPostItemData(reply)
+        assertEquals(preview.renders, expanded.subPostContentRenders)
+        val pictures = preview.renders.filterIsInstance<PicContentRender>()
+        assertEquals(2, pictures.size)
+        val second = pictures.last().photoViewData!!
+        assertEquals(1, second.index)
+        assertEquals(null, second.data)
+        assertEquals("https://example.org/o.jpg", second.picItems.first().originUrl)
+        assertEquals(71L, second.picItems.last().postId)
+        assertEquals("回复 @山月：看图[图片]另一张[图片]", preview.subPostContent.text)
     }
 }

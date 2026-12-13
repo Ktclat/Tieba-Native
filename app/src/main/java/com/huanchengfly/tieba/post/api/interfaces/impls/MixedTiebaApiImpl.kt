@@ -1426,22 +1426,25 @@ object MixedTiebaApiImpl : ITiebaApi {
     }
 
     override fun userPostFlow(uid: Long, page: Int, isThread: Boolean): Flow<UserPostResponse> {
+        // Other profiles use the public reply feed, without the self/card query flags.
+        val otherReplies = !isThread && uid != AccountUtil.getUid()?.toLongOrNull()
+        val common = buildCommonRequest(clientVersion = ClientVersion.TIEBA_V12)
         return RetrofitTiebaApi.OFFICIAL_PROTOBUF_TIEBA_V12_API.userPostFlow(
             buildProtobufRequestBody(
                 UserPostRequest(
                     UserPostRequestData(
                         uid = uid,
                         rn = 20,
-                        is_thread = if (isThread) 1 else 0,
+                        is_thread = if (otherReplies) null else if (isThread) 1 else 0,
                         need_content = 1,
                         pn = page,
-                        common = buildCommonRequest(clientVersion = ClientVersion.TIEBA_V12),
+                        common = if (otherReplies) common.copy(_client_version = "8") else common,
                         scr_w = getScreenWidth(),
                         scr_h = getScreenHeight(),
                         scr_dip = App.ScreenInfo.DENSITY.toDouble(),
-                        q_type = 1,
-                        is_view_card = if (isThread) 1 else 0,
-                        subtype = 0.takeUnless { isThread },
+                        q_type = if (otherReplies) 0 else 1,
+                        is_view_card = if (otherReplies) null else if (isThread) 1 else 0,
+                        subtype = 0.takeUnless { isThread || otherReplies },
                     )
                 ),
                 clientVersion = ClientVersion.TIEBA_V12,
