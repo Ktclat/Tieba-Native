@@ -120,7 +120,7 @@ object EmoticonManager {
         "三道杠" to "image_emoticon84",
     )
 
-    private lateinit var contextRef: WeakReference<Context>
+    private var contextRef: WeakReference<Context>? = null
     private val emoticonIds: MutableList<String> = mutableListOf()
     private val emoticonMapping: MutableMap<String, String> = mutableMapOf()
     private val drawableCache: MutableMap<String, Drawable> = mutableMapOf()
@@ -193,7 +193,7 @@ object EmoticonManager {
     }
 
     private fun getContext(): Context {
-        return contextRef.get() ?: App.INSTANCE
+        return contextRef?.get() ?: App.INSTANCE
     }
 
     private fun getEmoticonDataCache(): EmoticonCache {
@@ -219,16 +219,15 @@ object EmoticonManager {
     }
 
     fun getAllEmoticon(): List<Emoticon> {
-        return emoticonIds.map { id ->
-            Emoticon(
-                id = id,
-                name = getEmoticonNameById(id) ?: ""
-            )
+        val available = emoticonIds.toList().mapNotNull { id ->
+            getEmoticonNameById(id)?.let { Emoticon(id, it) }
         }
+        // The editor can open before the cache has finished loading.
+        return available.ifEmpty { DEFAULT_EMOTICON_MAPPING.map { (name, id) -> Emoticon(id, name) } }
     }
 
     fun getEmoticonIdByName(name: String): String? {
-        return emoticonMapping[name]
+        return emoticonMapping[name] ?: DEFAULT_EMOTICON_MAPPING[name]
     }
 
     private fun getEmoticonNameById(id: String): String? {

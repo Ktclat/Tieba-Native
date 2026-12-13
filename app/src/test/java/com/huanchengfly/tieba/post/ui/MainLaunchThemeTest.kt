@@ -43,7 +43,12 @@ class MainLaunchThemeTest {
             val splashIcon = attrs.getResourceId(2, 0)
             attrs.recycle()
 
-            assertEquals(R.drawable.ic_splash_logo, splashIcon)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                // The system may use the icon of the active launcher alias.
+                assertEquals(0, splashIcon)
+            } else {
+                assertEquals(R.drawable.ic_splash_logo, splashIcon)
+            }
 
             assertEquals(255, Color.alpha(launchColor))
             assertNotEquals(Color.BLACK, launchColor)

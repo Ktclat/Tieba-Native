@@ -219,6 +219,12 @@ class PixelSearchNavigationTest {
     }
 
     @Test fun chooseSavedTabLayoutAndVisibleBottomDestinations() {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (android.os.Build.VERSION.SDK_INT >= 33 && !manager.areNotificationsEnabled()) {
+            instrumentation.uiAutomation.grantRuntimePermission(
+                context.packageName, android.Manifest.permission.POST_NOTIFICATIONS,
+            )
+        }
         val store = context.dataStore
         val original = runBlocking { store.data.first() }
         val launcherPref = stringPreferencesKey(AppIconUtil.PREF_KEY_APP_ICON)
@@ -236,6 +242,8 @@ class PixelSearchNavigationTest {
                 }
             }
             AppIconUtil.setIcon(original[launcherPref] ?: LauncherIcons.DEFAULT_ICON)
+            manager.cancel(9051)
+            manager.deleteNotificationChannel("icon_review")
         }
     }
 
@@ -336,9 +344,6 @@ class PixelSearchNavigationTest {
         click(newChoice)
         waitForLauncher(LauncherIcons.DEFAULT_LAUNCHER_ALIAS)
         waitForNotificationIcon(AppIconAppearance.New)
-        notifications.cancel(testId)
-        notifications.deleteNotificationChannel(testChannel)
-
         openRow(layoutTitle)
         await(grid and isSelected())
         click(stacked)

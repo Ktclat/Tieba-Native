@@ -64,6 +64,7 @@
     <string name="title_add_white">添加白名单</string>
     <string name="title_main">首页</string>
     <string name="title_enter_forums">进吧</string>
+    <string name="open_post_author_profile">查看作者主页</string>
     <string name="open_my_profile">打开我的页面</string>
     <string name="feed_following_guest">登录后查看关注动态</string>
     <string name="title_chat_channels">聊天频道</string>

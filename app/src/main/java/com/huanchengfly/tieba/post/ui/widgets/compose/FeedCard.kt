@@ -115,7 +115,7 @@ private fun UserHeader(
             Avatar(
                 data = user.get { StringUtil.getAvatarUrl(displayPortrait) },
                 size = Sizes.Small,
-                contentDescription = null
+                contentDescription = stringResource(R.string.open_post_author_profile)
             )
         },
         name = {

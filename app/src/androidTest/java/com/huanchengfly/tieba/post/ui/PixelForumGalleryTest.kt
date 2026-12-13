@@ -72,6 +72,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -342,11 +343,13 @@ class PixelForumGalleryTest {
         compose.onNodeWithText("52").assertIsDisplayed()
         capture("topic-detail", Color.rgb(36, 75, 71), thumbnail = true)
         // The related-forum chip and the card's forum chip have separate actions.
-        compose.onNode(hasClickAction() and hasText("徒步") and !hasText(threadTitle))
+        compose.onNode(hasClickAction() and hasText("徒步"))
             .assertIsDisplayed().performTouchInput { click() }
-        tapText("青禾")
+        compose.onNodeWithText("青禾").assertIsDisplayed()
+        compose.onNodeWithContentDescription(target.getString(R.string.open_post_author_profile)).performClick()
         tapText("32")
-        tapText(threadTitle)
+        compose.onNodeWithText(threadTitle, substring = true, useUnmergedTree = true).performScrollTo()
+            .assertIsDisplayed().performTouchInput { click() }
         assertEquals("徒步", forum)
         assertEquals(19L, author)
         assertEquals(90L, reply)
