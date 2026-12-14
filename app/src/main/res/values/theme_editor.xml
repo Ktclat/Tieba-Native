@@ -7,6 +7,10 @@
     <string name="theme_wallpaper_summary">使用 Android 从系统壁纸生成的配色</string>
     <string name="theme_app_palette">应用配色</string>
     <string name="theme_custom_color">自定义颜色</string>
+    <string name="theme_md3e_palettes">MD3E 表现型配色</string>
+    <string name="theme_md3e_ocean">海潮</string>
+    <string name="theme_md3e_coral">珊瑚</string>
+    <string name="theme_md3e_moss">苔原</string>
     <string name="theme_expressive">经典薰衣草</string>
     <string name="theme_tieba_blue">贴吧蓝</string>
     <string name="theme_forest">森林绿</string>

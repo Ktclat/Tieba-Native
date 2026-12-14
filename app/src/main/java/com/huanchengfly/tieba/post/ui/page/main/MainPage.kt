@@ -187,7 +187,10 @@ fun MainPage(
     }
     val compact = navigationType == MainNavigationType.BOTTOM_NAVIGATION
     val navScrollRangePx = with(LocalDensity.current) { 132.dp.toPx() }
-    val navScroll = remember(selectedId, navigationType, navScrollRangePx) { MainNavigationScrollState(navScrollRangePx) }
+    val hideNavigationOnScroll by context.dataStore.collectPreferenceAsState(HideNavigationOnScrollKey, true)
+    val navScroll = remember(selectedId, navigationType, navScrollRangePx, hideNavigationOnScroll) {
+        MainNavigationScrollState(navScrollRangePx)
+    }
     val floating by context.dataStore.collectPreferenceAsState(FloatingNavigationBarKey, false)
     val feedUnderToolbar = compact && floating && (selectedId == "home" || selectedId == "explore")
     val homeTabId = navigationItems.first().id
@@ -225,7 +228,7 @@ fun MainPage(
         ) {
             MyScaffold(
                 backgroundColor = Color.Transparent,
-                modifier = Modifier.fillMaxSize().then(if (compact) Modifier.nestedScroll(navScroll).observeNavigationTouch(navScroll) else Modifier),
+                modifier = Modifier.fillMaxSize().then(if (compact && hideNavigationOnScroll) Modifier.nestedScroll(navScroll).observeNavigationTouch(navScroll) else Modifier),
                 bottomBar = {
                     if (compact) {
                         MainNavigationBarSlot(navScroll) {

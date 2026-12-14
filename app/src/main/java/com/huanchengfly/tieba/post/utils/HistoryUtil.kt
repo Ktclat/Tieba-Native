@@ -1,5 +1,9 @@
 package com.huanchengfly.tieba.post.utils
 
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import com.huanchengfly.tieba.post.App
+import com.huanchengfly.tieba.post.dataStore
+import com.huanchengfly.tieba.post.getBoolean
 import com.huanchengfly.tieba.post.models.database.History
 import com.huanchengfly.tieba.post.ui.page.settings.backup.BackupVisit
 import com.huanchengfly.tieba.post.utils.extension.findFlow
@@ -16,6 +20,8 @@ import org.litepal.crud.async.FindMultiExecutor
 import org.litepal.extension.deleteAll
 import org.litepal.extension.find
 import org.litepal.extension.findAsync
+
+internal val RecordBrowsingHistoryKey = booleanPreferencesKey("recordBrowsingHistory")
 
 internal data class HistoryCursor(val timestamp: Long, val count: Int, val id: Long)
 
@@ -51,6 +57,7 @@ object HistoryUtil {
     @JvmOverloads
     fun saveHistory(history: History, async: Boolean = true) {
         val write = writer.submit {
+            if (!App.INSTANCE.dataStore.getBoolean(RecordBrowsingHistoryKey.name, true)) return@submit
             val existing = LitePal.where("type = ? AND data = ?", history.type.toString(), history.data)
                 .findFirst(History::class.java)
             val visit = history.copy(

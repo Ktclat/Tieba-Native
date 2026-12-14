@@ -3,7 +3,11 @@ package com.huanchengfly.tieba.post.ui.page.history
 import android.app.Application
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import androidx.datastore.preferences.core.edit
+import com.huanchengfly.tieba.post.dataStore
+import com.huanchengfly.tieba.post.utils.RecordBrowsingHistoryKey
 import com.huanchengfly.tieba.post.models.database.History
+import com.huanchengfly.tieba.post.ui.AppContextRule
 import com.huanchengfly.tieba.post.ui.page.history.list.ThreadHistoryListViewModel
 import com.huanchengfly.tieba.post.utils.HistoryUtil
 import kotlinx.coroutines.flow.first
@@ -14,6 +18,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.litepal.LitePal
@@ -24,6 +29,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
 class HistorySearchTest {
+    @get:Rule val appContext = AppContextRule()
     private val thread = HistoryUtil.TYPE_THREAD
     private val forum = HistoryUtil.TYPE_FORUM
 
@@ -121,6 +127,26 @@ class HistorySearchTest {
         assertEquals(clearVersion + 1, HistoryUtil.clearVersion.value)
         assertTrue(HistoryUtil.search(thread, "", null).rows.isEmpty())
         assertTrue(HistoryUtil.search(forum, "", null).rows.isEmpty())
+    }
+
+    @Test
+    fun recordingCanPauseWithoutChangingSavedVisitsOrProgress() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val oldVisit = History(type = thread, data = "42", title = "原记录", extras = "floor 3")
+        HistoryUtil.saveHistory(oldVisit, async = false)
+        try {
+            context.dataStore.edit { it[RecordBrowsingHistoryKey] = false }
+            HistoryUtil.saveHistory(oldVisit.copy(extras = "floor 20"), async = false)
+            HistoryUtil.saveHistory(History(type = forum, title = "摄影吧", data = "摄影"), async = false)
+            assertEquals("floor 3", HistoryUtil.search(thread, "", null).rows.single().extras)
+            assertTrue(HistoryUtil.search(forum, "", null).rows.isEmpty())
+
+            context.dataStore.edit { it[RecordBrowsingHistoryKey] = true }
+            HistoryUtil.saveHistory(oldVisit.copy(extras = "floor 21"), async = false)
+            assertEquals("floor 21", HistoryUtil.search(thread, "", null).rows.single().extras)
+        } finally {
+            context.dataStore.edit { it.remove(RecordBrowsingHistoryKey) }
+        }
     }
 
     @Test

@@ -120,6 +120,7 @@ class MainNavigationBarTest {
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         compareOriginalViewport: Boolean = false,
         floating: Boolean = false,
+        hideOnScroll: Boolean = true,
     ) {
         compose.setContent {
             val currentView = LocalView.current
@@ -154,7 +155,9 @@ class MainNavigationBarTest {
             CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
                 MaterialExpressiveTheme {
                     MyScaffold(
-                        modifier = Modifier.fillMaxSize().nestedScroll(scroll).observeNavigationTouch(scroll).testTag("window"),
+                        modifier = Modifier.fillMaxSize()
+                            .then(if (hideOnScroll) Modifier.nestedScroll(scroll).observeNavigationTouch(scroll) else Modifier)
+                            .testTag("window"),
                         backgroundColor = if (floating) floatingBackdrop else MaterialTheme.colorScheme.surface,
                         bottomBar = {
                             SideEffect { bottomBarCompositions++ }
@@ -337,6 +340,34 @@ class MainNavigationBarTest {
         bar.assertDoesNotExist()
         assertEquals(window.bottom - 24.dp, feed.getUnclippedBoundsInRoot().bottom)
         dragFeed(240f)
+        assertEquals(initial, bar.getUnclippedBoundsInRoot())
+    }
+
+    @Test fun longPressFromAnotherItemPreviewsAndCommitsOnlyOnRelease() {
+        show(floating = true)
+        val source = compose.onNode(hasText(titles[1]) and hasClickAction())
+        val destination = compose.onNode(hasText(titles[3]) and hasClickAction())
+        val distance = destination.fetchSemanticsNode().boundsInRoot.center.x -
+            source.fetchSemanticsNode().boundsInRoot.center.x
+        source.performTouchInput {
+            down(center)
+            advanceEventTime(650L)
+            moveTo(center + Offset(distance, 0f))
+        }
+        compose.runOnIdle { assertEquals("0", tabSelection.id) }
+        destination.assertIsSelected()
+        compose.captureReviewImage(view, "nav-floating-scrub.png")
+        source.performTouchInput { up() }
+        compose.runOnIdle { assertEquals("3", tabSelection.id) }
+        destination.assertIsSelected()
+    }
+
+    @Test fun pinningTheBarKeepsItVisibleAcrossFeedScrolls() {
+        show(floating = true, hideOnScroll = false)
+        val bar = compose.onNodeWithTag("navigation-bar")
+        val initial = bar.getUnclippedBoundsInRoot()
+        dragFeed(-220f)
+        bar.assertIsDisplayed()
         assertEquals(initial, bar.getUnclippedBoundsInRoot())
     }
 

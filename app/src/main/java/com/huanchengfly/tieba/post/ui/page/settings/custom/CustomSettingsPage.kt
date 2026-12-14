@@ -31,6 +31,7 @@ import com.huanchengfly.tieba.post.ui.common.prefs.widgets.MultiSelectListPref
 import com.huanchengfly.tieba.post.ui.common.prefs.widgets.SwitchPref
 import com.huanchengfly.tieba.post.ui.common.prefs.widgets.TextPref
 import com.huanchengfly.tieba.post.ui.page.main.FloatingNavigationBarKey
+import com.huanchengfly.tieba.post.ui.page.main.HideNavigationOnScrollKey
 import com.huanchengfly.tieba.post.ui.page.main.MainNavigationPreferences
 import com.huanchengfly.tieba.post.ui.page.settings.LeadingIcon
 import com.huanchengfly.tieba.post.ui.page.thread.ThreadAuthorSwipeKey
@@ -235,6 +236,19 @@ fun CustomSettingsPage(
                     key = FloatingNavigationBarKey.name,
                     title = stringResource(R.string.title_floating_navigation_bar),
                     summary = stringResource(R.string.summary_floating_navigation_bar),
+                    leadingIcon = {
+                        LeadingIcon {
+                            AvatarIcon(resId = R.drawable.ms_bottom_navigation, size = Sizes.Small, contentDescription = null)
+                        }
+                    },
+                )
+            }
+            prefsItem {
+                SwitchPref(
+                    key = HideNavigationOnScrollKey.name,
+                    title = stringResource(R.string.hide_navigation_on_scroll),
+                    summaryOff = stringResource(R.string.pin_navigation_on_scroll_summary),
+                    defaultChecked = true,
                     leadingIcon = {
                         LeadingIcon {
                             AvatarIcon(resId = R.drawable.ms_bottom_navigation, size = Sizes.Small, contentDescription = null)

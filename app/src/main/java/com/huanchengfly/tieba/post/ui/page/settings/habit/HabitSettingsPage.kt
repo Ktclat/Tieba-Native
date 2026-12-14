@@ -26,6 +26,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyScaffold
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
+import com.huanchengfly.tieba.post.utils.RecordBrowsingHistoryKey
 import com.huanchengfly.tieba.post.utils.isPhotoPickerAvailable
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
@@ -245,6 +246,19 @@ fun HabitSettingsPage(
                         )
                     }
                 }
+            }
+            prefsItem {
+                SwitchPref(
+                    key = RecordBrowsingHistoryKey.name,
+                    title = stringResource(R.string.record_browsing_history),
+                    summary = stringResource(R.string.record_browsing_history_summary),
+                    defaultChecked = true,
+                    leadingIcon = {
+                        LeadingIcon {
+                            AvatarIcon(resId = R.drawable.ms_watch_later, size = Sizes.Small, contentDescription = null)
+                        }
+                    },
+                )
             }
             prefsItem {
                 SwitchPref(

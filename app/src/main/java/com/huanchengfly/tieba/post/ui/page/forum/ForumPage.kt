@@ -111,6 +111,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.rememberMenuState
 import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
 import com.huanchengfly.tieba.post.utils.HistoryUtil
+import com.huanchengfly.tieba.post.utils.RecordBrowsingHistoryKey
 import com.huanchengfly.tieba.post.utils.StringUtil.getShortNumString
 import com.huanchengfly.tieba.post.utils.TiebaUtil
 import com.huanchengfly.tieba.post.utils.requestPinShortcut
@@ -402,8 +403,9 @@ internal fun ForumContent(
 
     val unlikeDialogState = rememberDialogState()
 
-    LaunchedEffect(forumInfo) {
-        if (forumInfo != null) {
+    val recordBrowsing by context.dataStore.collectPreferenceAsState(RecordBrowsingHistoryKey, true)
+    LaunchedEffect(forumInfo, recordBrowsing) {
+        if (recordBrowsing && forumInfo != null) {
             val (forum) = forumInfo
             HistoryUtil.saveHistory(
                 History(

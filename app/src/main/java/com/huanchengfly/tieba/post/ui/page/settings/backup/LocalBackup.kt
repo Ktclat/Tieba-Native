@@ -13,6 +13,8 @@ import com.huanchengfly.tieba.post.ui.page.reply.ReplyDrafts
 import com.huanchengfly.tieba.post.ui.page.thread.HIDE_THREAD_TOP_ACTION
 import com.huanchengfly.tieba.post.ui.page.settings.font.FontScaleSteps
 import com.huanchengfly.tieba.post.utils.AccountUtil
+import com.huanchengfly.tieba.post.ui.page.main.HideNavigationOnScrollKey
+import com.huanchengfly.tieba.post.utils.RecordBrowsingHistoryKey
 import com.huanchengfly.tieba.post.utils.HistoryUtil
 import com.huanchengfly.tieba.post.utils.LocalBlockRules
 import com.huanchengfly.tieba.post.utils.ThemeUtil
@@ -71,6 +73,7 @@ internal object LocalBackup {
     private val optionNames = listOf(
         "follow_system_night", "useDynamicColorTheme", "hideMedia", "hideBlockedContent",
         "hideForumIntroAndStat", "homePageShowHistoryForum", "loadPictureWhenScroll", HIDE_THREAD_TOP_ACTION,
+        HideNavigationOnScrollKey.name, RecordBrowsingHistoryKey.name,
     )
     private val fontKey = floatPreferencesKey("fontScale")
 

@@ -7,6 +7,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.expressiveLightColorScheme
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.toArgb
@@ -18,6 +19,7 @@ import com.huanchengfly.tieba.post.App
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.ui.AppContextRule
 import com.huanchengfly.tieba.post.ui.common.theme.compose.TiebaLiteTheme
+import com.huanchengfly.tieba.post.ui.common.theme.compose.appColorScheme
 import com.huanchengfly.tieba.post.ui.common.theme.utils.ThemeUtils
 import com.huanchengfly.tieba.post.utils.ThemeUtil
 import org.junit.Assert.assertEquals
@@ -67,6 +69,22 @@ class ExpressiveThemeTest {
             }
         } finally {
             ThemeUtil.themeState.value = original
+        }
+    }
+
+    @Test fun newExpressivePresetsKeepClassicAndHaveReadableLightAndDarkRoles() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val classic = appColorScheme(context, ThemeUtil.THEME_DEFAULT, dark = false, dynamic = false, customSeed = null)
+        assertEquals(expressiveLightColorScheme().primary, classic.primary)
+        assertEquals(expressiveLightColorScheme().surface, classic.surface)
+        val presets = listOf(ThemeUtil.THEME_EXPRESSIVE_OCEAN, ThemeUtil.THEME_EXPRESSIVE_CORAL, ThemeUtil.THEME_EXPRESSIVE_MOSS)
+        for (dark in listOf(false, true)) {
+            val colors = presets.map { appColorScheme(context, it, dark, false, null) }
+            assertEquals(presets.size, colors.map { it.primary }.distinct().size)
+            for (scheme in colors) {
+                assertTrue(ColorUtils.calculateContrast(scheme.onPrimary.toArgb(), scheme.primary.toArgb()) >= 4.5)
+                assertTrue(ColorUtils.calculateContrast(scheme.onSurface.toArgb(), scheme.surface.toArgb()) >= 4.5)
+            }
         }
     }
 

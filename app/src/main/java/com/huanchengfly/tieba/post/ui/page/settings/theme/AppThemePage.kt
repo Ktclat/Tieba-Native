@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -138,33 +139,22 @@ fun AppThemePage(navigator: DestinationsNavigator) {
                 }
             }
             item {
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(stringResource(R.string.theme_app_palette), style = MaterialTheme.typography.titleSmall)
-                    FlowRow(
-                        modifier = Modifier.selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        paletteOptions.forEach { (palette, label) ->
-                            val scheme = remember(context, palette, dark) {
-                                appColorScheme(context, palette, dark, false, customSeed = null)
-                            }
-                            val selected = !dynamic && !translucent && selectedPalette == palette
-                            FilterChip(
-                                selected = selected,
-                                onClick = { scope.launch { ThemeUtil.selectPalette(palette) } },
-                                label = { Text(stringResource(label)) },
-                                leadingIcon = {
-                                    Box(Modifier.size(18.dp).clip(CircleShape).background(scheme.primary), contentAlignment = Alignment.Center) {
-                                        if (selected) Icon(ImageVector.vectorResource(R.drawable.ms_check), null, Modifier.size(14.dp), tint = scheme.onPrimary)
-                                    }
-                                },
-                            )
-                        }
-                    }
-                }
+                PaletteChoices(
+                    title = stringResource(R.string.theme_app_palette),
+                    options = paletteOptions,
+                    selection = selectedPalette.takeUnless { dynamic || translucent },
+                    dark = dark,
+                    onSelect = { palette -> scope.launch { ThemeUtil.selectPalette(palette) } },
+                )
+            }
+            item {
+                PaletteChoices(
+                    title = stringResource(R.string.theme_md3e_palettes),
+                    options = expressivePaletteOptions,
+                    selection = selectedPalette.takeUnless { dynamic || translucent },
+                    dark = dark,
+                    onSelect = { palette -> scope.launch { ThemeUtil.selectPalette(palette) } },
+                )
             }
             item {
                 ThemeOption(
@@ -206,6 +196,56 @@ private val paletteOptions = listOf(
     ThemeUtil.THEME_PURPLE to R.string.theme_purple,
     ThemeUtil.THEME_BLACK to R.string.theme_graphite,
 )
+
+private val expressivePaletteOptions = listOf(
+    ThemeUtil.THEME_EXPRESSIVE_OCEAN to R.string.theme_md3e_ocean,
+    ThemeUtil.THEME_EXPRESSIVE_CORAL to R.string.theme_md3e_coral,
+    ThemeUtil.THEME_EXPRESSIVE_MOSS to R.string.theme_md3e_moss,
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PaletteChoices(
+    title: String,
+    options: List<Pair<String, Int>>,
+    selection: String?,
+    dark: Boolean,
+    onSelect: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(title, style = MaterialTheme.typography.titleSmall)
+        FlowRow(
+            modifier = Modifier.selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            options.forEach { (palette, label) ->
+                val scheme = remember(context, palette, dark) {
+                    appColorScheme(context, palette, dark, false, customSeed = null)
+                }
+                val selected = selection == palette
+                FilterChip(
+                    selected = selected,
+                    onClick = { onSelect(palette) },
+                    label = { Text(stringResource(label)) },
+                    leadingIcon = {
+                        ColorSwatchIndicator(scheme.primary, scheme.onPrimary, selected)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColorSwatchIndicator(color: Color, contentColor: Color, selected: Boolean) {
+    Box(Modifier.size(18.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
+        if (selected) Icon(ImageVector.vectorResource(R.drawable.ms_check), null, Modifier.size(14.dp), tint = contentColor)
+    }
+}
 
 @Composable
 private fun ColorSwatch(color: Color, endColor: Color = color) {

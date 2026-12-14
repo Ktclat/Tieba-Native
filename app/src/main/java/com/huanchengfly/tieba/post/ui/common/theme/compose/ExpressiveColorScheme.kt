@@ -15,21 +15,29 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.utils.ThemeUtil
+import com.google.android.material.color.utilities.DynamicScheme
 import com.google.android.material.color.utilities.Hct
+import com.google.android.material.color.utilities.SchemeExpressive
 import com.google.android.material.color.utilities.SchemeContent
 
 private data class PaletteKey(
     val seed: Color?,
     val dark: Boolean,
+    val expressive: Boolean,
     val contrast: Double,
     val amoled: Boolean,
     val wallpaperConfiguration: Configuration?,
     val wallpaperAccent: Int?,
 )
 
-private val palettes = LruCache<PaletteKey, ColorScheme>(16)
+private val palettes = LruCache<PaletteKey, ColorScheme>(24)
+private val expressiveSeeds = mapOf(
+    ThemeUtil.THEME_EXPRESSIVE_OCEAN to Color(0xFF7D4792),
+    ThemeUtil.THEME_EXPRESSIVE_CORAL to Color(0xFF4C6F44),
+    ThemeUtil.THEME_EXPRESSIVE_MOSS to Color(0xFF4E6598),
+)
 
-internal fun paletteSeed(context: Context, palette: String, customSeed: Color?): Color? = when (palette) {
+internal fun paletteSeed(context: Context, palette: String, customSeed: Color?): Color? = expressiveSeeds[palette] ?: when (palette) {
     ThemeUtil.THEME_GREEN -> Color(0xFF117757)
     ThemeUtil.THEME_AMBER -> Color(0xFFC67417)
     ThemeUtil.THEME_PINK -> Color(context.getColor(R.color.theme_color_primary_pink))
@@ -59,6 +67,7 @@ internal fun appColorScheme(
     val key = PaletteKey(
         seed = seed,
         dark = dark,
+        expressive = palette in expressiveSeeds,
         contrast = contrast,
         amoled = name == ThemeUtil.THEME_AMOLED_DARK,
         wallpaperConfiguration = if (useWallpaper) Configuration(context.resources.configuration) else null,
@@ -70,7 +79,12 @@ internal fun appColorScheme(
     val base = when {
         useWallpaper && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        seed != null -> schemeFromUserColor(seed, dark, contrast)
+        seed != null -> {
+            val hct = Hct.fromInt(seed.toArgb())
+            val roles = if (key.expressive) SchemeExpressive(hct, dark, contrast)
+                else SchemeContent(hct, dark, contrast)
+            roles.toComposeColorScheme()
+        }
         dark -> darkColorScheme()
         else -> expressiveLightColorScheme()
     }
@@ -81,9 +95,9 @@ internal fun appColorScheme(
     return scheme
 }
 
-/** A user-picked color keeps its hue. Material Color Utilities supplies the paired contrast roles. */
-private fun schemeFromUserColor(seed: Color, dark: Boolean, contrast: Double): ColorScheme {
-    val scheme = SchemeContent(Hct.fromInt(seed.toArgb()), dark, contrast)
+/** Material Color Utilities supplies the paired contrast roles for each preset. */
+private fun DynamicScheme.toComposeColorScheme(): ColorScheme {
+    val scheme = this
     return ColorScheme(
         primary = Color(scheme.primary),
         onPrimary = Color(scheme.onPrimary),

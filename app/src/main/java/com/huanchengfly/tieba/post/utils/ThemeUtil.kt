@@ -81,6 +81,9 @@ object ThemeUtil {
     const val THEME_RED = "red"
     const val THEME_GREEN = "forest"
     const val THEME_AMBER = "amber"
+    const val THEME_EXPRESSIVE_OCEAN = "expressive_ocean"
+    const val THEME_EXPRESSIVE_CORAL = "expressive_coral"
+    const val THEME_EXPRESSIVE_MOSS = "expressive_moss"
     const val THEME_BLUE_DARK = "blue_dark"
     const val THEME_GREY_DARK = "grey_dark"
     const val THEME_AMOLED_DARK = "amoled_dark"
@@ -469,6 +472,9 @@ object ThemeUtil {
             THEME_BLUE,
             THEME_GREEN,
             THEME_AMBER,
+            THEME_EXPRESSIVE_OCEAN,
+            THEME_EXPRESSIVE_CORAL,
+            THEME_EXPRESSIVE_MOSS,
             THEME_PURPLE,
             THEME_PINK,
             THEME_RED,

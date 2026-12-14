@@ -8,19 +8,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -77,35 +80,29 @@ fun CopyTextDialogPage(
 }
 
 @Composable
-private fun CopyTextPageContent(
+internal fun CopyTextPageContent(
     text: String,
     onCopy: (String) -> Unit,
     onCancel: () -> Unit,
 ) {
+    var edited by rememberSaveable(text) { mutableStateOf(text) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(color = MaterialTheme.colorScheme.surface)
             .systemBarsPadding()
+            .imePadding()
             .padding(bottom = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         TitleCentredToolbar(
             title = {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = stringResource(id = R.string.title_copy),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = stringResource(id = R.string.tip_copy_text),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
+                Text(
+                    text = stringResource(R.string.title_copy),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
             },
             navigationIcon = {
                 IconButton(onClick = onCancel, shapes = IconButtonDefaults.shapes()) {
@@ -123,26 +120,19 @@ private fun CopyTextPageContent(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .weight(1f),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                SelectionContainer {
-                    Text(
-                        text = text,
-                        modifier = Modifier.fillMaxWidth(),
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                }
-            }
+            OutlinedTextField(
+                value = edited,
+                onValueChange = { edited = it },
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                label = { Text(stringResource(R.string.edit_copy_text)) },
+                textStyle = MaterialTheme.typography.bodyLarge,
+                shape = MaterialTheme.shapes.medium,
+            )
             Button(
                 modifier = Modifier.fillMaxWidth(),
+                enabled = edited.isNotEmpty(),
                 onClick = {
-                    onCopy(text)
+                    onCopy(edited)
                     onCancel()
                 },
                 shapes = ButtonDefaults.shapes(),

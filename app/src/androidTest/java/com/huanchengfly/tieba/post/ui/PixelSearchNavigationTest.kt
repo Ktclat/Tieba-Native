@@ -12,6 +12,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Process
 import androidx.core.app.NotificationCompat
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.text.TextLayoutResult
@@ -431,6 +432,18 @@ class PixelSearchNavigationTest {
         assertTrue("Floating navigation must clear the system navigation area",
             floatingFirst.bottom < standardFirst.bottom - 8 * density)
         compose.capturePhoneReview("navigation-floating-home")
+        val start = compose.onNode(hasText("进吧") and selectable)
+        val dx = bounds("消息").center.x - bounds("进吧").center.x
+        start.performTouchInput {
+            down(center)
+            advanceEventTime(650L)
+            moveTo(center + Offset(dx, 0f))
+        }
+        compose.onNode(hasText("消息") and selectable).assertIsSelected()
+        compose.onNodeWithText("热榜").assertIsDisplayed()
+        compose.capturePhoneReview("navigation-floating-scrub")
+        start.performTouchInput { up() }
+        await(hasText("登录后查看消息"))
         clickTab("进吧")
         await(hasText("随便看看"))
         compose.capturePhoneReview("navigation-floating-explore")

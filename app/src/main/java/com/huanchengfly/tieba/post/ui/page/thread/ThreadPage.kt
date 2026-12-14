@@ -185,6 +185,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.rememberMenuState
 import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
 import com.huanchengfly.tieba.post.utils.HistoryUtil
+import com.huanchengfly.tieba.post.utils.RecordBrowsingHistoryKey
 import com.huanchengfly.tieba.post.utils.StringUtil
 import com.huanchengfly.tieba.post.utils.StringUtil.getShortNumString
 import com.huanchengfly.tieba.post.utils.TiebaUtil
@@ -791,7 +792,8 @@ fun ThreadPage(
         }
     }
 
-    if (threadTitle.isNotBlank()) {
+    val recordBrowsing by context.dataStore.collectPreferenceAsState(RecordBrowsingHistoryKey, true)
+    if (recordBrowsing && threadTitle.isNotBlank()) {
         TrackThreadReadingPosition(threadId, lazyListState, firstFloor, onlyAuthor = isSeeLz) { position ->
             HistoryUtil.saveHistory(
                 History(

@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import com.huanchengfly.tieba.post.ui.captureReviewImage
+import com.huanchengfly.tieba.post.ui.page.dialogs.CopyTextPageContent
 import com.huanchengfly.tieba.post.ui.common.theme.compose.TiebaLiteTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -66,6 +68,29 @@ class MaterialDialogsTest {
         compose.runOnIdle {
             assertEquals(1, cancelled)
             assertEquals(listOf("新签名"), saved)
+        }
+    }
+
+    @Test fun copyEditorSubmitsOnlyTheEditedText() {
+        val copied = mutableListOf<String>()
+        var closed = 0
+        lateinit var host: View
+        compose.setContent {
+            host = LocalView.current
+            TiebaLiteTheme {
+                CopyTextPageContent("第一行\n要删除的内容", onCopy = { copied.add(it) }, onCancel = { closed++ })
+            }
+        }
+        val editor = compose.onNode(hasSetTextAction())
+        val copy = compose.onNodeWithText("复制全部")
+        editor.performTextReplacement("")
+        copy.assertIsNotEnabled()
+        editor.performTextReplacement("第一行\n修改后的第二行")
+        compose.captureReviewImage(host, "copy-editable.png")
+        copy.performClick()
+        compose.runOnIdle {
+            assertEquals(listOf("第一行\n修改后的第二行"), copied)
+            assertEquals(1, closed)
         }
     }
 
