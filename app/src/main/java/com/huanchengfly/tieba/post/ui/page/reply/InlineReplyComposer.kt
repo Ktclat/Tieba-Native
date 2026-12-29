@@ -29,6 +29,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
@@ -54,7 +59,19 @@ internal fun InlineReplyComposer(
     }
     val submission by model.submission.collectAsState()
     val sending = submission is ReplySubmissionState.Sending
-    BackHandler { if (!sending) onDismiss() }
+    val host = LocalView.current
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    fun dismiss() {
+        // The native EditText loses its window token when the bottom bar is removed.
+        // Hide the IME while both the AndroidView and the Compose host are attached.
+        keyboard?.hide()
+        ViewCompat.getWindowInsetsController(host)?.hide(WindowInsetsCompat.Type.ime())
+        host.findFocus()?.takeIf { it is android.widget.EditText }?.clearFocus()
+        focus.clearFocus(force = true)
+        onDismiss()
+    }
+    BackHandler { if (!sending) dismiss() }
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding(),
@@ -71,14 +88,14 @@ internal fun InlineReplyComposer(
                         Text(stringResource(R.string.login_to_reply))
                     }
                     Spacer(Modifier.weight(1f))
-                    IconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) {
+                    IconButton(onClick = ::dismiss, shapes = IconButtonDefaults.shapes()) {
                         Icon(ImageVector.vectorResource(R.drawable.ms_close), stringResource(R.string.reply_close_composer))
                     }
                 }
             } else {
                 ReplyPageContent(
                     viewModel = model,
-                    onBack = onDismiss,
+                    onBack = ::dismiss,
                     forumId = target.forumId,
                     forumName = target.forumName,
                     threadId = target.threadId,

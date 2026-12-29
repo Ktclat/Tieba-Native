@@ -230,7 +230,7 @@ sealed interface SubPostsPartialChange : PartialChange<SubPostsUiState> {
                     thread = thread,
                     post = post,
                     postContentRenders = postContentRenders,
-                    subPosts = subPosts,
+                    subPosts = subPosts.distinctBy { it.id }.toImmutableList(),
                 )
 
                 is Failure -> oldState.copy(
@@ -271,7 +271,7 @@ sealed interface SubPostsPartialChange : PartialChange<SubPostsUiState> {
                     currentPage = currentPage,
                     totalPage = totalPage,
                     totalCount = totalCount,
-                    subPosts = (oldState.subPosts + subPosts).toImmutableList(),
+                    subPosts = (oldState.subPosts + subPosts).distinctBy { it.id }.toImmutableList(),
                 )
 
                 is Failure -> oldState.copy(

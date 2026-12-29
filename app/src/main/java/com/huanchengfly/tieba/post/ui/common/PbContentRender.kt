@@ -118,6 +118,10 @@ data class TextContentRender(
     }
 }
 
+// Keep extreme server dimensions within Compose's packed layout constraints.
+internal fun mediaPreviewRatio(width: Int, height: Int): Float =
+    if (width <= 0 || height <= 0) 1f else (width.toFloat() / height).coerceIn(0.125f, 8f)
+
 @Stable
 data class PicContentRender(
     val picUrl: String,
@@ -141,7 +145,7 @@ data class PicContentRender(
             modifier = Modifier
                 .clip(RoundedCornerShape(context.appPreferences.radius.dp))
                 .fillMaxWidth(widthFraction)
-                .aspectRatio(width * 1f / height),
+                .aspectRatio(mediaPreviewRatio(width, height)),
             photoViewData = photoViewData,
             contentScale = ContentScale.Crop
         )
@@ -153,7 +157,7 @@ data class PicContentRender(
             imageUri = picUrl,
             contentDescription = stringResource(R.string.desc_image),
             modifier = Modifier.widthIn(max = if (compact) 152.dp else 280.dp)
-                .fillMaxWidth().aspectRatio((width.toFloat() / height).coerceIn(.8f, 2f))
+                .fillMaxWidth().aspectRatio(mediaPreviewRatio(width, height).coerceIn(.8f, 2f))
                 .clip(MaterialTheme.shapes.medium),
             photoViewData = photoViewData,
             contentScale = ContentScale.Crop,
@@ -202,7 +206,7 @@ data class VideoContentRender(
             val picModifier = Modifier
                 .clip(RoundedCornerShape(context.appPreferences.radius.dp))
                 .fillMaxWidth(widthFraction)
-                .aspectRatio(width * 1f / height)
+                .aspectRatio(mediaPreviewRatio(width, height))
 
             if (videoUrl.isNotBlank()) {
                 Box(

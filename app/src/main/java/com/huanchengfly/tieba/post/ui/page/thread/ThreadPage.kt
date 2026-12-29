@@ -787,7 +787,7 @@ fun ThreadPage(
                 ThreadUiIntent.Load(
                     threadId = threadId,
                     forumId = forum?.get { id } ?: forumId,
-                    page = it.toInt(),
+                    page = it.toIntOrNull()?.takeIf { page -> page in 1..totalPage } ?: return@PromptDialog,
                     seeLz = isSeeLz,
                     sortType = curSortType
                 )
@@ -980,6 +980,7 @@ fun ThreadPage(
     }
 
     fun loadMorePosts() {
+        if (isRefreshing || isLoadingMore) return
         if (hasMore) {
             viewModel.send(
                 ThreadUiIntent.LoadMore(
@@ -1351,11 +1352,12 @@ fun ThreadPage(
                                 contentPadding = PaddingValues(bottom = if (replyTarget == null) threadActionsClearance(showReplyAction, showReturnToTopic = !hideTopAction) else 0.dp),
                             ) {
                                 item(key = FirstPostKey, contentType = "thread-topic") {
-                                    if (firstPost != null) {
+                                    val loadedPost = firstPost
+                                    if (loadedPost != null) {
                                         Container {
                                             TopicSurface {
                                                 PostCard(
-                                                    postHolder = firstPost!!,
+                                                    postHolder = loadedPost,
                                                     contentRenders = firstPostContentRenders,
                                                     discussionRole = DiscussionRole.Topic,
                                                     threadTitle = threadTitle,

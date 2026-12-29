@@ -635,7 +635,18 @@ class PixelForumGalleryTest {
         compose.waitUntil(8_000) { remove.isDisplayed() }
         capture("reply-inline-image", Color.rgb(247, 245, 237), thumbnail = true)
         remove.performClick()
+        val decor = compose.activity.window.decorView
+        androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withId(R.id.edit_text))
+            .perform(androidx.test.espresso.action.ViewActions.click())
+        fun keyboardVisible() = compose.runOnIdle {
+            androidx.core.view.ViewCompat.getRootWindowInsets(decor)
+                ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
+        }
+        if (decor.resources.configuration.keyboard == android.content.res.Configuration.KEYBOARD_NOKEYS) {
+            compose.waitUntil(5_000) { keyboardVisible() }
+        }
         compose.onNodeWithContentDescription(target.getString(R.string.reply_close_composer)).performClick()
+        compose.waitUntil(5_000) { !keyboardVisible() }
         scrolledReply.assertIsDisplayed()
         compose.onNodeWithText(recipientLabel).assertDoesNotExist()
     }

@@ -61,8 +61,7 @@ private fun ThreadInfo.getNextPagePostId(
     sortType: Int = ThreadSortType.SORT_TYPE_DEFAULT
 ): Long {
     val fetchedPostIds = pids.split(",")
-        .filterNot { it.isBlank() }
-        .map { it.toLong() }
+        .mapNotNull { it.trim().toLongOrNull()?.takeIf { id -> id > 0 } }
     if (sortType == ThreadSortType.SORT_TYPE_DESC) {
         return fetchedPostIds.firstOrNull() ?: 0
     }
@@ -685,7 +684,7 @@ sealed interface ThreadPartialChange : PartialChange<ThreadUiState> {
                 title = title,
                 author = wrapImmutable(author),
                 user = wrapImmutable(user),
-                data = data.toImmutableList(),
+                data = data.distinctBy { it.post.get { id } }.toImmutableList(),
                 threadInfo = threadInfo.wrapImmutable(),
                 firstPost = if (firstPost != null) wrapImmutable(firstPost) else oldState.firstPost,
                 forum = wrapImmutable(forum),
@@ -747,7 +746,7 @@ sealed interface ThreadPartialChange : PartialChange<ThreadUiState> {
                 error = null,
                 title = title,
                 author = wrapImmutable(author),
-                data = data.toImmutableList(),
+                data = data.distinctBy { it.post.get { id } }.toImmutableList(),
                 threadInfo = threadInfo.wrapImmutable(),
                 currentPageMin = currentPage,
                 currentPageMax = currentPage,
@@ -796,9 +795,8 @@ sealed interface ThreadPartialChange : PartialChange<ThreadUiState> {
         override fun reduce(oldState: ThreadUiState): ThreadUiState = when (this) {
             is Start -> oldState.copy(isLoadingMore = true)
             is Success -> {
-                val uniqueData = data.filterNot { item ->
-                    oldState.data.any { it.post.get { id } == item.post.get { id } }
-                }
+                val seen = oldState.data.mapTo(HashSet()) { it.post.get { id } }
+                val uniqueData = data.filter { seen.add(it.post.get { id }) }
                 oldState.copy(
                     isLoadingMore = false,
                     author = wrapImmutable(author),
@@ -839,7 +837,7 @@ sealed interface ThreadPartialChange : PartialChange<ThreadUiState> {
             is Success -> oldState.copy(
                 isRefreshing = false,
                 author = wrapImmutable(author),
-                data = (data + oldState.data).toImmutableList(),
+                data = (data + oldState.data).distinctBy { it.post.get { id } }.toImmutableList(),
                 threadInfo = threadInfo.wrapImmutable(),
                 currentPageMin = currentPage,
                 totalPage = totalPage,
@@ -870,9 +868,8 @@ sealed interface ThreadPartialChange : PartialChange<ThreadUiState> {
         override fun reduce(oldState: ThreadUiState): ThreadUiState = when (this) {
             Start -> oldState.copy(isLoadingMore = true)
             is Success -> {
-                val uniqueData = data.filterNot { item ->
-                    oldState.data.any { it.post.get { id } == item.post.get { id } }
-                }
+                val seen = oldState.data.mapTo(HashSet()) { it.post.get { id } }
+                val uniqueData = data.filter { seen.add(it.post.get { id }) }
                 oldState.copy(
                     isLoadingMore = false,
                     author = wrapImmutable(author),
@@ -923,7 +920,7 @@ sealed interface ThreadPartialChange : PartialChange<ThreadUiState> {
                         existingIds.add(id)
                         refreshedById[id] ?: oldItem
                     }
-                    val addPosts = posts.filter { it.post.get { id } !in existingIds }
+                    val addPosts = posts.filter { existingIds.add(it.post.get { id }) }
                     val updated = when {
                         updatedParentId != null -> {
                             val parent = refreshedById[updatedParentId]
@@ -965,7 +962,7 @@ sealed interface ThreadPartialChange : PartialChange<ThreadUiState> {
                                 error = null,
                                 anti = anti.wrapImmutable(),
                                 data = newPost.toImmutableList(),
-                                latestPosts = posts.toImmutableList(),
+                                latestPosts = posts.distinctBy { it.post.get { id } }.toImmutableList(),
                             )
                         }
 
@@ -1194,9 +1191,10 @@ sealed interface ThreadPartialChange : PartialChange<ThreadUiState> {
     sealed class DeletePost : ThreadPartialChange {
         override fun reduce(oldState: ThreadUiState): ThreadUiState = when (this) {
             is Success -> {
-                val deletedPostIndex = oldState.data.indexOfFirst { it.post.get { id } == postId }
+                // A concurrent refresh can already have removed the floor.
                 oldState.copy(
-                    data = oldState.data.removeAt(deletedPostIndex),
+                    data = oldState.data.filterNot { it.post.get { id } == postId }.toImmutableList(),
+                    latestPosts = oldState.latestPosts.filterNot { it.post.get { id } == postId }.toImmutableList(),
                 )
             }
 

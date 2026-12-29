@@ -13,8 +13,37 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import com.huanchengfly.tieba.post.api.models.protos.User
+import com.huanchengfly.tieba.post.ui.common.mediaPreviewRatio
 
 class ThreadReplyAgreeStateTest {
+    @Test fun overlappingPagesAndLateDeleteCallbacksKeepUniqueRows() {
+        val first = floor(10, emptyList())
+        val second = floor(20, emptyList())
+        val initial = ThreadUiState(data = persistentListOf(first), latestPosts = persistentListOf(second))
+        val appended = ThreadPartialChange.LoadMore.Success(
+            User(), listOf(first, second, second), ThreadInfo(), 2, 3, true, 3L
+        ).reduce(initial)
+        val expected = listOf(first, second)
+        assertEquals(expected, appended.data)
+        val merged = ThreadPartialChange.LoadPrevious.Success(
+            User(), listOf(first, first), ThreadInfo(), 1, 3, false
+        ).reduce(appended)
+        assertEquals(expected, merged.data)
+        val deleted = ThreadPartialChange.DeletePost.Success(20)
+        val result = deleted.reduce(merged)
+        assertEquals(listOf(first), result.data)
+        assertEquals(0, result.latestPosts.size)
+        assertEquals(result, deleted.reduce(result))
+    }
+
+    @Test fun mediaLayoutBoundsInvalidAndExtremeDimensions() {
+        assertEquals(1f, mediaPreviewRatio(1, 0))
+        assertEquals(.125f, mediaPreviewRatio(1, Int.MAX_VALUE))
+        assertEquals(8f, mediaPreviewRatio(Int.MAX_VALUE, 1))
+        assertEquals(1.5f, mediaPreviewRatio(300, 200))
+    }
+
     private val floorVote = Agree(agreeNum = 12, disagreeNum = 2, diffAgreeNum = 10)
     private val replyVote = Agree(agreeNum = 8, disagreeNum = 13, diffAgreeNum = -5)
     private val likedReplyVote = replyVote.copy(hasAgree = 1, agreeNum = 9, diffAgreeNum = -4)
