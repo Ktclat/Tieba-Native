@@ -274,6 +274,7 @@ class PixelForumGalleryTest {
         val changedSort = hasStateDescription(target.getString(R.string.search_current_sort, byPost))
         compose.waitUntil(10_000) { compose.onAllNodes(changedSort).fetchSemanticsNodes().isNotEmpty() }
         sortButton.performClick()
+        awaitText(byReply)
         compose.onNode(hasText(byPost) and isSelected()).assertIsSelected()
         tapText(byReply)
         compose.onNodeWithText(title).assertIsDisplayed()

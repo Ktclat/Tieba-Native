@@ -27,6 +27,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isOff
@@ -148,7 +149,7 @@ class PixelSearchNavigationTest {
             user to "^推广号[0-9]+$",
             comment to "加群|代练\n免邮",
         )
-        val field = hasSetTextAction()
+        val field = hasTestTag("rule-editor") and hasSetTextAction()
         val input = compose.onNode(field)
         val save = hasText(context.getString(R.string.block_rules_save)) and hasClickAction()
         val blockedForum = hasText(context.getString(R.string.tip_locally_blocked_forum))
