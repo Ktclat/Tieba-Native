@@ -34,7 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,8 +53,6 @@ import com.huanchengfly.tieba.post.api.models.protos.personalized.DislikeReason
 import com.huanchengfly.tieba.post.arch.CommonUiEvent.ScrollToTop.bindScrollToTopEvent
 import com.huanchengfly.tieba.post.arch.GlobalEvent
 import com.huanchengfly.tieba.post.arch.ImmutableHolder
-import com.huanchengfly.tieba.post.arch.collectPartialAsState
-import com.huanchengfly.tieba.post.arch.onEvent
 import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.ui.models.ThreadItemData
@@ -75,7 +73,6 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.PullToRefreshLayout
 import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 @Composable
 fun PersonalizedPage(
@@ -85,35 +82,8 @@ fun PersonalizedPage(
         viewModel.send(PersonalizedUiIntent.Refresh)
         viewModel.initialized = true
     }
-    val navigator = LocalNavigator.current
-    val isRefreshing by viewModel.uiState.collectPartialAsState(PersonalizedUiState::isRefreshing)
-    val isLoadingMore by viewModel.uiState.collectPartialAsState(PersonalizedUiState::isLoadingMore)
-    val currentPage by viewModel.uiState.collectPartialAsState(PersonalizedUiState::currentPage)
-    val data by viewModel.uiState.collectPartialAsState(PersonalizedUiState::data)
-    val error by viewModel.uiState.collectPartialAsState(PersonalizedUiState::error)
-    val refreshPosition by viewModel.uiState.collectPartialAsState(PersonalizedUiState::refreshPosition)
-    val hiddenThreadIds by viewModel.uiState.collectPartialAsState(PersonalizedUiState::hiddenThreadIds)
-    val visible = rememberVisibleItems(data) { blocksThread(it.thread.get()) }
-    val refreshBoundary = data.getOrNull(refreshPosition - 1)?.thread?.get { id }
-    val loadMore = { viewModel.send(PersonalizedUiIntent.LoadMore(currentPage + 1)) }
+    val state by viewModel.uiState.collectAsState()
     val lazyListState = rememberLazyListState()
-    val isEmpty by remember {
-        derivedStateOf {
-            data.isEmpty()
-        }
-    }
-    val isError by remember {
-        derivedStateOf {
-            error != null
-        }
-    }
-    var refreshCount by remember {
-        mutableIntStateOf(0)
-    }
-    var showRefreshTip by remember(LocalShouldLoad.current) {
-        mutableStateOf(false)
-    }
-
     if (LocalShouldLoad.current) {
         viewModel.bindScrollToTopEvent(lazyListState = lazyListState)
         onGlobalEvent<GlobalEvent.Refresh>(
@@ -121,36 +91,50 @@ fun PersonalizedPage(
         ) {
             viewModel.send(PersonalizedUiIntent.Refresh)
         }
-        viewModel.onEvent<PersonalizedUiEvent.RefreshSuccess> {
-            refreshCount = it.count
-            showRefreshTip = true
-        }
     }
 
-    if (showRefreshTip) {
-        LaunchedEffect(Unit) {
-            launch {
-                delay(20)
-                lazyListState.scrollToItem(0, 0)
-            }
-            delay(2000)
-            showRefreshTip = false
-        }
+    PersonalizedFeed(state, lazyListState, viewModel::send)
+}
+
+@Composable
+internal fun PersonalizedFeed(
+    state: PersonalizedUiState,
+    lazyListState: LazyListState,
+    send: (PersonalizedUiIntent) -> Unit,
+) {
+    val navigator = LocalNavigator.current
+    val (isRefreshing, isLoadingMore, error, currentPage, data, hiddenThreadIds, refreshPosition) = state
+    val visible = rememberVisibleItems(data) { blocksThread(it.thread.get()) }
+    val refreshBoundary = data.getOrNull(refreshPosition - 1)?.thread?.get { id }
+    val loadMore = { send(PersonalizedUiIntent.LoadMore(currentPage + 1)) }
+    val isEmpty = data.isEmpty()
+    val isError = error != null && isEmpty
+    var lastRefresh by remember(lazyListState) { mutableStateOf(state.refreshVersion) }
+    var refreshCount by remember {
+        mutableIntStateOf(0)
     }
-//    if (lazyListState.isScrollInProgress) {
-//        DisposableEffect(Unit) {
-//            PauseLoadWhenScrollingDrawableDecodeInterceptor.scrolling = true
-//            onDispose {
-//                PauseLoadWhenScrollingDrawableDecodeInterceptor.scrolling = false
-//            }
-//        }
-//    }
+    var showRefreshTip by remember(LocalShouldLoad.current) {
+        mutableStateOf(false)
+    }
+
+    // Reset the anchor once per committed refresh, even while the previous tip is visible.
+    LaunchedEffect(state.refreshVersion) {
+        if (state.refreshVersion == lastRefresh) return@LaunchedEffect
+        lastRefresh = state.refreshVersion
+        showRefreshTip = false
+        if (isEmpty || state.refreshCount == 0) return@LaunchedEffect
+        lazyListState.requestScrollToItem(0)
+        refreshCount = state.refreshCount
+        showRefreshTip = true
+        delay(2000)
+        showRefreshTip = false
+    }
     StateScreen(
         modifier = Modifier.fillMaxSize(),
         isEmpty = isEmpty,
         isError = isError,
         isLoading = isRefreshing,
-        onReload = { viewModel.send(PersonalizedUiIntent.Refresh) },
+        onReload = { send(PersonalizedUiIntent.Refresh) },
         errorScreen = {
             error?.let {
                 ErrorScreen(
@@ -161,10 +145,11 @@ fun PersonalizedPage(
     ) {
         PullToRefreshLayout(
             refreshing = isRefreshing,
-            onRefresh = { viewModel.send(PersonalizedUiIntent.Refresh) },
+            onRefresh = { send(PersonalizedUiIntent.Refresh) },
         ) {
             LoadMoreLayout(
                 isLoading = isLoadingMore,
+                enableLoadMore = !isRefreshing,
                 onLoadMore = loadMore,
                 loadEnd = false,
                 lazyListState = lazyListState,
@@ -196,7 +181,7 @@ fun PersonalizedPage(
                         )
                     },
                     onAgree = {
-                        viewModel.send(
+                        send(
                             PersonalizedUiIntent.Agree(
                                 it.threadId,
                                 it.firstPostId,
@@ -205,7 +190,7 @@ fun PersonalizedPage(
                         )
                     },
                     onDislike = { item, clickTime, reasons ->
-                        viewModel.send(
+                        send(
                             PersonalizedUiIntent.Dislike(
                                 item.forumInfo?.id ?: 0,
                                 item.threadId,
@@ -214,7 +199,7 @@ fun PersonalizedPage(
                             )
                         )
                     },
-                    onRefresh = { viewModel.send(PersonalizedUiIntent.Refresh) },
+                    onRefresh = { send(PersonalizedUiIntent.Refresh) },
                     onOpenForum = { navigator.navigate(ForumPageDestination(it)) },
                     onClickUser = { navigator.navigate(UserProfilePageDestination(it.id)) }
                 )

@@ -5,9 +5,7 @@ import com.huanchengfly.tieba.post.App
 import com.huanchengfly.tieba.post.api.TiebaApi
 import com.huanchengfly.tieba.post.api.models.AgreeBean
 import com.huanchengfly.tieba.post.api.models.CommonResponse
-import com.huanchengfly.tieba.post.api.models.protos.ThreadInfo
 import com.huanchengfly.tieba.post.api.models.protos.personalized.DislikeReason
-import com.huanchengfly.tieba.post.api.models.protos.personalized.PersonalizedResponse
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
 import com.huanchengfly.tieba.post.arch.BaseViewModel
 import com.huanchengfly.tieba.post.arch.CommonUiEvent
@@ -28,19 +26,54 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.flatMapConcat
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.onStart
 import javax.inject.Inject
+
+// Retain a short scrollback across pulls, without limiting normal forward pagination.
+internal const val REFRESH_HISTORY_LIMIT = 60
+
+internal fun feedRequests(
+    intents: Flow<PersonalizedUiIntent>,
+    refresh: () -> Flow<PersonalizedPartialChange.Refresh>,
+    loadMore: (PersonalizedUiIntent.LoadMore) -> Flow<PersonalizedPartialChange.LoadMore>,
+): Flow<PersonalizedPartialChange> = channelFlow {
+    var request: Job? = null
+    var refreshing = false
+    intents.collect { intent ->
+        when (intent) {
+            PersonalizedUiIntent.Refresh -> {
+                if (refreshing && request?.isActive == true) return@collect
+                // Stop the old page before publishing the new refresh start.
+                request?.cancelAndJoin()
+                refreshing = true
+                request = launch { refresh().collect { send(it) } }
+            }
+            is PersonalizedUiIntent.LoadMore -> {
+                if (request?.isActive == true) return@collect
+                refreshing = false
+                request = launch { loadMore(intent).collect { send(it) } }
+            }
+            else -> Unit
+        }
+    }
+}
 
 @Stable
 @HiltViewModel
 class PersonalizedViewModel @Inject constructor() :
-    BaseViewModel<PersonalizedUiIntent, PersonalizedPartialChange, PersonalizedUiState, PersonalizedUiEvent>() {
+    BaseViewModel<PersonalizedUiIntent, PersonalizedPartialChange, PersonalizedUiState, UiEvent>() {
     override fun createInitialState(): PersonalizedUiState = PersonalizedUiState()
 
     override fun createPartialChangeProducer(): PartialChangeProducer<PersonalizedUiIntent, PersonalizedPartialChange, PersonalizedUiState> =
@@ -50,10 +83,6 @@ class PersonalizedViewModel @Inject constructor() :
         when (partialChange) {
             is PersonalizedPartialChange.Refresh.Failure -> CommonUiEvent.Toast(partialChange.error.getErrorMessage())
             is PersonalizedPartialChange.LoadMore.Failure -> CommonUiEvent.Toast(partialChange.error.getErrorMessage())
-            is PersonalizedPartialChange.Refresh.Success -> PersonalizedUiEvent.RefreshSuccess(
-                partialChange.data.size
-            )
-
             else -> null
         }
 
@@ -61,54 +90,33 @@ class PersonalizedViewModel @Inject constructor() :
         @OptIn(ExperimentalCoroutinesApi::class)
         override fun toPartialChangeFlow(intentFlow: Flow<PersonalizedUiIntent>): Flow<PersonalizedPartialChange> =
             merge(
-                intentFlow.filterIsInstance<PersonalizedUiIntent.Refresh>().flatMapConcat { produceRefreshPartialChange() },
-                intentFlow.filterIsInstance<PersonalizedUiIntent.LoadMore>().flatMapConcat { it.producePartialChange() },
+                feedRequests(intentFlow, ::produceRefreshPartialChange) { it.producePartialChange() },
                 intentFlow.filterIsInstance<PersonalizedUiIntent.Dislike>().flatMapConcat { it.producePartialChange() },
                 intentFlow.filterIsInstance<PersonalizedUiIntent.Agree>().flatMapConcat { it.producePartialChange() },
             )
 
+        // Create the Retrofit call inside the flow so setup failures also reach catch.
+        private fun feedPage(loadType: Int, page: Int): Flow<List<ThreadItemData>> = flow {
+            emitAll(PersonalizedRepository.personalizedFlow(loadType, page))
+        }.map { response ->
+            val body = response.data_ ?: return@map emptyList()
+            val blockVideo = App.INSTANCE.appPreferences.blockVideo
+            val metadata = body.thread_personalized.associateBy { it.tid }
+            body.thread_list.mapNotNull { thread ->
+                if (thread.ala_info != null || (blockVideo && thread.videoInfo != null)) return@mapNotNull null
+                ThreadItemData(thread = thread.wrapImmutable(), personalized = metadata[thread.id]?.wrapImmutable())
+            }
+        }
+
         private fun produceRefreshPartialChange(): Flow<PersonalizedPartialChange.Refresh> =
-            PersonalizedRepository
-                .personalizedFlow(1, 1)
-                .map<PersonalizedResponse, PersonalizedPartialChange.Refresh> { response ->
-                    val data = response.toData()
-                        .filter {
-                            !App.INSTANCE.appPreferences.blockVideo || it.get { videoInfo } == null
-                        }
-                        .filter { it.get { ala_info } == null }
-                    val threadPersonalizedData = response.data_?.thread_personalized ?: emptyList()
-                    PersonalizedPartialChange.Refresh.Success(
-                        data = data.map { thread ->
-                            val threadPersonalized =
-                                threadPersonalizedData.firstOrNull { it.tid == thread.get { id } }
-                                    ?.wrapImmutable()
-                            ThreadItemData(thread = thread, personalized = threadPersonalized)
-                        }.toImmutableList(),
-                    )
-                }
+            feedPage(1, 1)
+                .map<List<ThreadItemData>, PersonalizedPartialChange.Refresh> { PersonalizedPartialChange.Refresh.Success(it) }
                 .onStart { emit(PersonalizedPartialChange.Refresh.Start) }
                 .catch { emit(PersonalizedPartialChange.Refresh.Failure(it)) }
 
         private fun PersonalizedUiIntent.LoadMore.producePartialChange(): Flow<PersonalizedPartialChange.LoadMore> =
-            PersonalizedRepository
-                .personalizedFlow(2, page)
-                .map<PersonalizedResponse, PersonalizedPartialChange.LoadMore> { response ->
-                    val data = response.toData()
-                        .filter {
-                            !App.INSTANCE.appPreferences.blockVideo || it.get { videoInfo } == null
-                        }
-                        .filter { it.get { ala_info } == null }
-                    val threadPersonalizedData = response.data_?.thread_personalized ?: emptyList()
-                    PersonalizedPartialChange.LoadMore.Success(
-                        currentPage = page,
-                        data = data.map { thread ->
-                            val threadPersonalized =
-                                threadPersonalizedData.firstOrNull { it.tid == thread.get { id } }
-                                    ?.wrapImmutable()
-                            ThreadItemData(thread = thread, personalized = threadPersonalized)
-                        }.toImmutableList(),
-                    )
-                }
+            feedPage(2, page)
+                .map<List<ThreadItemData>, PersonalizedPartialChange.LoadMore> { PersonalizedPartialChange.LoadMore.Success(page, it) }
                 .onStart { emit(PersonalizedPartialChange.LoadMore.Start) }
                 .catch { emit(PersonalizedPartialChange.LoadMore.Failure(currentPage = page, error = it)) }
 
@@ -139,9 +147,6 @@ class PersonalizedViewModel @Inject constructor() :
                 .catch { emit(PersonalizedPartialChange.Agree.Failure(threadId, hasAgree, it)) }
                 .onStart { emit(PersonalizedPartialChange.Agree.Start(threadId, hasAgree xor 1)) }
 
-        private fun PersonalizedResponse.toData(): ImmutableList<ImmutableHolder<ThreadInfo>> {
-            return (data_?.thread_list ?: emptyList()).wrapImmutable()
-        }
     }
 }
 
@@ -276,15 +281,22 @@ sealed interface PersonalizedPartialChange : PartialChange<PersonalizedUiState> 
     sealed class Refresh private constructor() : PersonalizedPartialChange {
         override fun reduce(oldState: PersonalizedUiState): PersonalizedUiState =
             when (this) {
-                Start -> oldState.copy(isRefreshing = true)
+                Start -> oldState.copy(isRefreshing = true, isLoadingMore = false, error = null)
                 is Success -> {
-                    val oldSize = oldState.data.size
-                    val newData = (data + oldState.data).distinctById()
+                    val fresh = data.distinctById()
+                    val ids = fresh.mapTo(HashSet()) { it.thread.get { id } }
+                    val history = oldState.data.asSequence()
+                        .filterNot { it.thread.get { id } in ids }
+                        .take(REFRESH_HISTORY_LIMIT)
+                        .toList()
                     oldState.copy(
                         isRefreshing = false,
+                        error = null,
                         currentPage = 1,
-                        data = newData,
-                        refreshPosition = if (oldState.data.isEmpty()) 0 else (newData.size - oldSize),
+                        data = (fresh + history).toImmutableList(),
+                        refreshPosition = if (history.isEmpty()) 0 else fresh.size,
+                        refreshCount = fresh.size,
+                        refreshVersion = oldState.refreshVersion + 1,
                     )
                 }
 
@@ -311,6 +323,7 @@ sealed interface PersonalizedPartialChange : PartialChange<PersonalizedUiState> 
                 Start -> oldState.copy(isLoadingMore = true)
                 is Success -> oldState.copy(
                     isLoadingMore = false,
+                    error = null,
                     currentPage = currentPage,
                     data = (oldState.data + data).distinctById(),
                 )
@@ -343,8 +356,6 @@ data class PersonalizedUiState(
     val data: ImmutableList<ThreadItemData> = persistentListOf(),
     val hiddenThreadIds: ImmutableList<Long> = persistentListOf(),
     val refreshPosition: Int = 0,
+    val refreshVersion: Long = 0,
+    val refreshCount: Int = 0,
 ): UiState
-
-sealed interface PersonalizedUiEvent : UiEvent {
-    data class RefreshSuccess(val count: Int) : PersonalizedUiEvent
-}

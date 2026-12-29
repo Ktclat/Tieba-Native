@@ -1079,31 +1079,24 @@ fun ThreadPage(
             MyScaffold(
                 snackbarHostState = snackbarHostState,
                 topBar = {
-                    Column {
-                        ThreadTopBar(
-                            forum = forum,
-                            onBack = ::leaveThread,
-                            actions = {
-                                ThreadTabsButton(navigator, threadId, currentTab = {
-                                    if (recordTabPosition) currentTab.withReadingPosition(lazyListState, firstFloor) else currentTab
-                                })
-                            },
-                            onMore = if (isEmpty) null else ({ menuOpen = true }),
-                            onForumClick = {
-                                val forumName = forum?.get { name }
-                                if (forumName != null) navigator.navigate(
-                                    ForumPageDestination(
-                                        forumName
-                                    )
+                    ThreadTopBar(
+                        forum = forum,
+                        onBack = ::leaveThread,
+                        actions = {
+                            ThreadTabsButton(navigator, threadId, currentTab = {
+                                if (recordTabPosition) currentTab.withReadingPosition(lazyListState, firstFloor) else currentTab
+                            })
+                        },
+                        onMore = if (isEmpty) null else ({ menuOpen = true }),
+                        onForumClick = {
+                            val forumName = forum?.get { name }
+                            if (forumName != null) navigator.navigate(
+                                ForumPageDestination(
+                                    forumName
                                 )
-                            }
-                        )
-                        val count = thread?.get { replyNum }?.toInt() ?: 0
-                        if (count > 1) androidx.compose.material3.LinearProgressIndicator(
-                            progress = { ((lazyListState.lastVisibleFloor(firstFloor)?.floor ?: 1).toFloat() / count).coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth().height(2.dp),
-                        )
-                    }
+                            )
+                        }
+                    )
                 },
                 bottomBar = {
                     replyTarget?.let { target ->
