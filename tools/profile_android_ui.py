@@ -76,6 +76,17 @@ def swipe(reverse):
     time.sleep(0.36)
 
 
+def insert_guest_history(db):
+    # The offline emulator has no logged-in account. Older baselines predate ownerKey.
+    scoped = any(row[1].lower() == "ownerkey" for row in db.execute("PRAGMA table_info(history)"))
+    owner_column, owner_value = (",ownerKey", ",'guest'") if scoped else ("", "")
+    now = int(time.time() * 1000)
+    db.executemany(
+        f"INSERT INTO history(title,data,type,timestamp,count,username{owner_column}) VALUES(?,?,2,?,1,?{owner_value})",
+        [(f"滚动测试 {i:03}", str(900000 + i), now - 60_000 * i, "离线示例") for i in range(180)],
+    )
+
+
 def seed_history():
     # Only called on a freshly installed app in a disposable, offline emulator. Keep both builds'
     # production history list and pagination code on the same 180 local records and viewport.
@@ -89,10 +100,7 @@ def seed_history():
             if path.name + suffix in names:
                 Path(str(path) + suffix).write_bytes(adb("exec-out", *prefix, "cat", data + suffix))
         with sqlite3.connect(path) as db:
-            now = int(time.time() * 1000)
-            db.executemany("INSERT INTO history(title,data,type,timestamp,count,username) VALUES(?,?,2,?,1,?)",
-                           [(f"滚动测试 {i:03}", str(900000 + i), now - 60_000 * i, "离线示例")
-                            for i in range(180)])
+            insert_guest_history(db)
             db.commit()
             db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
             if db.execute("PRAGMA journal_mode=DELETE").fetchone()[0] != "delete":

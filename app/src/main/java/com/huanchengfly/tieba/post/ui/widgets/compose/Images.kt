@@ -254,6 +254,10 @@ fun NetworkImage(
             androidx.compose.runtime.snapshotFlow { list.isScrollInProgress }.first { !it }
             deferred = false
         }
+        // Sketch 3 observes request, loader and contentScale separately. Remember
+        // its state only in the composition that also supplies all three to AsyncImage.
+        Box(modifier) { Box(Modifier.fillMaxSize()) }
+        return
     }
     val request = remember(imageUri, shouldLoad, colorMask) {
         DisplayRequest(context, imageUri) {
@@ -335,8 +339,7 @@ fun NetworkImage(
             }
             .then(modifier)
     ) {
-        if (deferred) Box(Modifier.fillMaxSize())
-        else AsyncImage(
+        AsyncImage(
             request = request,
             modifier = Modifier
                 .fillMaxSize()
