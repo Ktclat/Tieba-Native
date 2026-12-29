@@ -640,9 +640,9 @@
     <string name="backup_choose_file">选择文件</string>
     <string name="backup_scope_title">备份内容</string>
     <string name="backup_scope_shared">本机数据</string>
-    <string name="backup_scope_shared_summary">外观和阅读设置、屏蔽规则、浏览历史</string>
+    <string name="backup_scope_shared_summary">外观和阅读设置、屏蔽规则</string>
     <string name="backup_scope_account">当前账号</string>
-    <string name="backup_scope_account_summary">已登录时包含文字草稿和自定义吧组</string>
+    <string name="backup_scope_account_summary">浏览历史按账号隔离。登录后可导出文字草稿和自定义吧组，不包含图片附件。</string>
     <string name="backup_privacy">文件含本机记录。登录凭据、图片附件和离线帖子存放在应用内。</string>
     <string name="backup_exporting">正在导出备份</string>
     <string name="backup_reading">正在读取备份</string>
@@ -711,4 +711,5 @@
     <string name="reply_no_picker">未找到可用的图片选择器</string>
     <string name="profile_friends_only">仅好友可见</string>
     <string name="profile_forums_hidden">该用户已隐藏关注的吧</string>
+    <string name="draft_image_failed">图片无法保存，请检查格式、存储空间及单张 32 MB 限制</string>
 </resources>

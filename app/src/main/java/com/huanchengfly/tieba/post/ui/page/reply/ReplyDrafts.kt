@@ -7,6 +7,11 @@ import kotlinx.coroutines.withContext
 import org.litepal.LitePal
 import com.huanchengfly.tieba.post.toMD5
 import java.util.concurrent.Executors
+import java.io.File
+import android.net.Uri
+import android.graphics.BitmapFactory
+import com.huanchengfly.tieba.post.App
+import kotlinx.coroutines.NonCancellable
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -52,12 +57,76 @@ internal object ReplyDrafts {
         }
     }
 
+    private fun folder(hash: String) = File(App.INSTANCE.noBackupFilesDir, "draft-images/" + hash.toMD5())
+    private fun photos(hash: String) = folder(hash).listFiles().orEmpty()
+        .filter { it.extension == "photo" }.sortedBy { it.name }
+
+    suspend fun attachments(target: Target) = withContext(dispatcher) {
+        photos(target.hash).map { Uri.fromFile(it).toString() } to File(folder(target.hash), "original").exists()
+    }
+
+    // Serialize media mutations with text edits and deletion, including an immediate back press.
+    suspend fun attach(target: Target, editor: Editor, sources: List<Uri>) = withContext(dispatcher + NonCancellable) {
+        val directory = folder(target.hash).apply { check(mkdirs() || isDirectory) }
+        val existing = photos(target.hash)
+        var index = existing.lastOrNull()?.nameWithoutExtension?.toIntOrNull() ?: 0
+        val added = mutableListOf<File>()
+        try {
+            for (source in sources.distinct().take(MAX_POST_IMAGES - existing.size)) {
+                require(source.scheme == "content")
+                val file = File(directory, (++index).toString().padStart(6, '0') + ".photo")
+                added += file
+                requireNotNull(App.INSTANCE.contentResolver.openInputStream(source)).use { input ->
+                    file.outputStream().buffered().use { output ->
+                        val buffer = ByteArray(16384)
+                        var size = 0L
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            size += n
+                            require(size <= 32L * 1024 * 1024)
+                            output.write(buffer, 0, n)
+                        }
+                    }
+                }
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.path, bounds)
+                require(bounds.outWidth > 0 && bounds.outHeight > 0)
+            }
+            if (LitePal.where("hash = ?", target.hash).findFirst(Draft::class.java) == null) {
+                Draft(target.hash, "").setDestination(Json.encodeToString(Editor.serializer(), editor)).saveThrows()
+            }
+            added.map { Uri.fromFile(it).toString() }
+        } catch (e: Exception) {
+            added.forEach { it.delete() }
+            throw e
+        }
+    }
+
+    fun removeImage(target: Target, uri: String) {
+        worker.execute {
+            photos(target.hash).firstOrNull { Uri.fromFile(it).toString() == uri }?.delete()
+            if (photos(target.hash).isEmpty()) {
+                folder(target.hash).deleteRecursively()
+                LitePal.deleteAll(Draft::class.java, "hash = ? AND content = ?", target.hash, "")
+            }
+        }
+    }
+
+    fun original(target: Target, enabled: Boolean) {
+        worker.execute {
+            val flag = File(folder(target.hash), "original")
+            if (!enabled) flag.delete()
+            else if (photos(target.hash).isNotEmpty()) runCatching { flag.createNewFile() }
+        }
+    }
+
     @Synchronized
     fun save(target: Target, text: String, editor: Editor? = null) {
         if (pending.put(target.hash, Entry("", text, editor)) != null) return
         worker.execute {
             val latest = synchronized(this) { pending.remove(target.hash) } ?: return@execute
-            if (latest.text.isEmpty()) LitePal.deleteAll(Draft::class.java, "hash = ?", target.hash)
+            if (latest.text.isEmpty() && photos(target.hash).isEmpty()) LitePal.deleteAll(Draft::class.java, "hash = ?", target.hash)
             else {
                 val draft = Draft(target.hash, latest.text)
                 latest.editor?.let { draft.setDestination(Json.encodeToString(Editor.serializer(), it)) }
@@ -79,7 +148,7 @@ internal object ReplyDrafts {
             }
     }
 
-    suspend fun snapshot(accountId: String): List<Entry> = withContext(dispatcher) { entries(accountId) }
+    suspend fun snapshot(accountId: String): List<Entry> = withContext(dispatcher) { entries(accountId).filter { it.text.isNotEmpty() } }
 
     private fun storagePath(accountId: String, path: String): String? {
         val kind = path.substringBefore(':')
@@ -130,16 +199,21 @@ internal object ReplyDrafts {
                     ?: legacyEditor(rows.first().path) ?: return@mapNotNull null
                 val title = rows.firstOrNull { it.path.endsWith(":title") }?.text.orEmpty()
                 val text = rows.firstOrNull { !it.path.endsWith(":title") }?.text.orEmpty()
-                Item(key, title, text, editor)
+                val count = rows.sumOf { row -> storagePath(accountId, row.path)?.let { photos(it).size } ?: 0 }
+                Item(key, title, if (count > 0) "[$count 张图片] $text" else text, editor)
             }
     }
 
     suspend fun delete(accountId: String, item: Item) = withContext(dispatcher) {
         val keys = if (item.editor.threadId == 0L) listOf("${item.path}:title", "${item.path}:content") else listOf(item.path)
-        keys.mapNotNull { storagePath(accountId, it) }.forEach { LitePal.deleteAll(Draft::class.java, "hash = ?", it) }
+        keys.mapNotNull { storagePath(accountId, it) }.forEach {
+            folder(it).deleteRecursively()
+            LitePal.deleteAll(Draft::class.java, "hash = ?", it)
+        }
     }
 
-    suspend fun clear(target: Target) = withContext(dispatcher) {
+    suspend fun clear(target: Target) = withContext(dispatcher + NonCancellable) {
+        folder(target.hash).deleteRecursively()
         LitePal.deleteAll(Draft::class.java, "hash = ?", target.hash)
     }
 }

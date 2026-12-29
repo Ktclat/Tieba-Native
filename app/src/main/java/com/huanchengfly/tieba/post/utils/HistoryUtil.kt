@@ -39,28 +39,33 @@ object HistoryUtil {
     private val threadChanges = MutableStateFlow(0L)
     val clearVersion = clears.asStateFlow()
 
-    fun deleteAll() {
+    // Legacy rows lack an owner. Never disclose them to a guessed account.
+    internal fun owner(uid: String? = AccountUtil.currentAccount?.uid) = uid?.let { "uid:$it" } ?: "guest"
+
+    fun deleteAll(includeLegacy: Boolean = false, account: String = owner()) {
         writer.submit {
-            LitePal.deleteAll<History>()
+            LitePal.deleteAll<History>("ownerKey = ?", account)
+            if (includeLegacy) LitePal.deleteAll<History>("ownerKey IS NULL OR ownerKey = ''")
             clears.value += 1L
             threadChanges.value += 1L
         }.get()
     }
 
-    internal fun delete(type: Int, id: Long) {
+    internal fun delete(type: Int, id: Long, account: String = owner()) {
         writer.submit {
-            val removed = LitePal.deleteAll<History>("type = ? AND id = ?", type.toString(), id.toString())
+            val removed = LitePal.deleteAll<History>("ownerKey = ? AND type = ? AND id = ?", account, type.toString(), id.toString())
             if (removed > 0 && type == TYPE_THREAD) threadChanges.value += 1L
         }.get()
     }
 
     @JvmOverloads
-    fun saveHistory(history: History, async: Boolean = true) {
+    fun saveHistory(history: History, async: Boolean = true, account: String = owner()) {
         val write = writer.submit {
             if (!App.INSTANCE.dataStore.getBoolean(RecordBrowsingHistoryKey.name, true)) return@submit
-            val existing = LitePal.where("type = ? AND data = ?", history.type.toString(), history.data)
+            val existing = LitePal.where("ownerKey = ? AND type = ? AND data = ?", account, history.type.toString(), history.data)
                 .findFirst(History::class.java)
             val visit = history.copy(
+                ownerKey = account,
                 timestamp = System.currentTimeMillis(),
                 count = (existing?.count ?: 0) + 1,
             )
@@ -70,37 +75,37 @@ object HistoryUtil {
         if (!async) write.get()
     }
 
-    internal fun threadVisits(ids: List<String>): Flow<List<History>> =
-        threadChanges.map { queryThreadVisits(ids) }.flowOn(Dispatchers.IO)
+    internal fun threadVisits(ids: List<String>, account: String = owner()): Flow<List<History>> =
+        threadChanges.map { queryThreadVisits(ids, account) }.flowOn(Dispatchers.IO)
 
     // Wait behind history saves already queued by the thread screen before navigating back in.
-    internal suspend fun latestThreadVisit(threadId: String): History? = withContext(Dispatchers.IO) {
-        writer.submit<History?> { queryThreadVisits(listOf(threadId)).firstOrNull() }.get()
+    internal suspend fun latestThreadVisit(threadId: String, account: String = owner()): History? = withContext(Dispatchers.IO) {
+        writer.submit<History?> { queryThreadVisits(listOf(threadId), account).firstOrNull() }.get()
     }
 
-    private fun queryThreadVisits(ids: List<String>): List<History> =
+    private fun queryThreadVisits(ids: List<String>, account: String): List<History> =
         ids.distinct().chunked(500).flatMap { chunk ->
             val placeholders = chunk.joinToString(",") { "?" }
-            LitePal.where("type = ? AND data IN ($placeholders)", TYPE_THREAD.toString(), *chunk.toTypedArray())
+            LitePal.where("ownerKey = ? AND type = ? AND data IN ($placeholders)", account, TYPE_THREAD.toString(), *chunk.toTypedArray())
                 .select("data", "extras").order(ORDER).find<History>()
         }
 
-    internal suspend fun exportVisits(): List<BackupVisit> = withContext(Dispatchers.IO) {
+    internal suspend fun exportVisits(account: String = owner()): List<BackupVisit> = withContext(Dispatchers.IO) {
         writer.submit<List<BackupVisit>> {
-            LitePal.order(ORDER).find<History>().map {
+            LitePal.where("ownerKey = ?", account).order(ORDER).find<History>().map {
                 BackupVisit(it.title, it.data, it.type, it.timestamp, it.count, it.extras, it.avatar, it.username)
             }
         }.get()
     }
 
-    internal suspend fun importVisits(visits: List<BackupVisit>) = withContext(Dispatchers.IO) {
+    internal suspend fun importVisits(visits: List<BackupVisit>, account: String = owner()) = withContext(Dispatchers.IO) {
         writer.submit {
             for (visit in visits) {
-                val existing = LitePal.where("type = ? AND data = ?", visit.type.toString(), visit.data)
+                val existing = LitePal.where("ownerKey = ? AND type = ? AND data = ?", account, visit.type.toString(), visit.data)
                     .findFirst(History::class.java)
                 if (existing != null && existing.timestamp >= visit.timestamp) continue
                 val row = History(visit.title, visit.data, visit.type, visit.timestamp,
-                    maxOf(visit.count, existing?.count ?: 0), visit.extras, visit.avatar, visit.username)
+                    maxOf(visit.count, existing?.count ?: 0), visit.extras, visit.avatar, visit.username, account)
                 if (existing == null) row.saveThrows() else row.update(existing.id)
             }
             threadChanges.value += 1L
@@ -108,22 +113,22 @@ object HistoryUtil {
     }
 
     val all: List<History>
-        get() = LitePal.order(ORDER).limit(PAGE_SIZE).find<History>()
+        get() = LitePal.where("ownerKey = ?", owner()).order(ORDER).limit(PAGE_SIZE).find<History>()
 
     fun getAll(type: Int): List<History> =
-        LitePal.where("type = ?", type.toString()).order(ORDER).limit(PAGE_SIZE).find<History>()
+        LitePal.where("ownerKey = ? AND type = ?", owner(), type.toString()).order(ORDER).limit(PAGE_SIZE).find<History>()
 
     fun getAllAsync(type: Int): FindMultiExecutor<History> =
-        LitePal.where("type = ?", type.toString()).order(ORDER).limit(PAGE_SIZE).findAsync<History>()
+        LitePal.where("ownerKey = ? AND type = ?", owner(), type.toString()).order(ORDER).limit(PAGE_SIZE).findAsync<History>()
 
     fun getFlow(type: Int, page: Int): Flow<List<History>> =
-        LitePal.where("type = ?", type.toString()).order(ORDER)
+        LitePal.where("ownerKey = ? AND type = ?", owner(), type.toString()).order(ORDER)
             .limit(PAGE_SIZE).offset(page * PAGE_SIZE).findFlow()
 
-    internal fun search(type: Int, keyword: String, after: HistoryCursor?): HistoryPageResult {
+    internal fun search(type: Int, keyword: String, after: HistoryCursor?, account: String = owner()): HistoryPageResult {
         val query = keyword.trim()
-        val predicates = mutableListOf("type = ?")
-        val args = mutableListOf(type.toString())
+        val predicates = mutableListOf("ownerKey = ?", "type = ?")
+        val args = mutableListOf(account, type.toString())
         if (query.isNotEmpty()) {
             // instr treats %, _, quotes and backslashes as part of the search term.
             if (type == TYPE_THREAD) {

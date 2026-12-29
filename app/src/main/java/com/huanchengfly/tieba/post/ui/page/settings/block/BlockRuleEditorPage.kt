@@ -3,6 +3,8 @@
 package com.huanchengfly.tieba.post.ui.page.settings.block
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.huanchengfly.tieba.post.R
@@ -106,6 +109,52 @@ internal fun BlockRuleEditor(
     var saving by remember { mutableStateOf(false) }
     var writeFailed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var sample by rememberSaveable(target) { mutableStateOf("") }
+    var transfer by remember(target) { mutableStateOf("") }
+    val preview by produceState("", text, sample, target) {
+        value = ""
+        if (sample.isNotBlank()) {
+            kotlinx.coroutines.delay(180)
+            value = withContext(Dispatchers.Default) {
+                val hits = LocalBlockRules.matchingLines(target, text, sample)
+                if (hits.isEmpty()) "未命中" else "命中第 " + hits.joinToString("、") + " 行"
+            }
+        }
+    }
+    val readRules = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            try {
+                val imported = withContext(Dispatchers.IO) {
+                    requireNotNull(context.contentResolver.openInputStream(uri)).bufferedReader().use { reader ->
+                        val buffer = CharArray(65537)
+                        var count = 0
+                        while (count < buffer.size) {
+                            val n = reader.read(buffer, count, buffer.size - count)
+                            if (n < 0) break
+                            count += n
+                        }
+                        require(count < buffer.size)
+                        String(buffer, 0, count).removePrefix("\uFEFF")
+                    }
+                }
+                draft = (text.lineSequence() + imported.lineSequence()).filter(String::isNotBlank).distinct().joinToString("\n")
+                transfer = "已合并到编辑区，保存后生效"
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { transfer = "读取失败，请选择不超过 65536 字符的文本文件" }
+        }
+    }
+    val writeRules = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).bufferedWriter().use { it.write(text) }
+                }
+                transfer = "已导出当前规则"
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { transfer = "导出失败" }
+        }
+    }
     BackHandler(enabled = saving) {}
 
     MyScaffold(
@@ -159,7 +208,7 @@ internal fun BlockRuleEditor(
                         draft = it
                         writeFailed = false
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("rule-editor"),
                     label = { Text(stringResource(R.string.block_rules_field)) },
                     enabled = !saving,
                     minLines = 5,
@@ -172,6 +221,17 @@ internal fun BlockRuleEditor(
                         )
                     },
                     keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+                )
+                androidx.compose.foundation.layout.Row {
+                    TextButton(onClick = { readRules.launch(arrayOf("text/plain", "application/octet-stream")) }, enabled = !saving) { Text("导入合并") }
+                    TextButton(onClick = { writeRules.launch("rules-${target.name.lowercase()}.txt") }, enabled = text.isNotBlank() && !saving) { Text("导出规则") }
+                }
+                if (transfer.isNotEmpty()) Text(transfer, style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    value = sample, onValueChange = { sample = it.take(2048) },
+                    label = { Text("测试匹配") },
+                    supportingText = { Text(if (error == null) preview else "请先修正规则") },
+                    modifier = Modifier.fillMaxWidth(), maxLines = 4,
                 )
                 if (writeFailed) {
                     Text(

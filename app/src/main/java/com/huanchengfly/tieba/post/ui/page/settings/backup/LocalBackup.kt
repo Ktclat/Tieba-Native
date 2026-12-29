@@ -77,18 +77,20 @@ internal object LocalBackup {
     )
     private val fontKey = floatPreferencesKey("fontScale")
 
-    suspend fun export(context: Context, uri: Uri, owner: String?) = withContext(Dispatchers.IO) {
+    suspend fun export(context: Context, uri: Uri, owner: String?, sections: Set<BackupSection> = BackupSection.entries.toSet()) = withContext(Dispatchers.IO) {
+        require(sections.isNotEmpty())
         val preferences = context.dataStore.data.first()
+        val appearance = BackupSection.Appearance in sections
         val backup = BackupContents(
             version = FORMAT_VERSION,
             createdAt = System.currentTimeMillis(),
-            filters = filterNames.mapNotNull { key -> preferences[stringPreferencesKey(key)]?.let { key to it } }.toMap(),
-            appearance = appearanceNames.mapNotNull { key -> preferences[stringPreferencesKey(key)]?.let { key to it } }.toMap(),
-            options = optionNames.mapNotNull { key -> preferences[booleanPreferencesKey(key)]?.let { key to it } }.toMap(),
-            fontScale = preferences[fontKey],
-            visits = HistoryUtil.exportVisits(),
-            drafts = owner?.let { ReplyDrafts.snapshot(it) }.orEmpty(),
-            forumGroups = owner?.let { ForumGroups.snapshot(preferences, it) }.orEmpty(),
+            filters = filterNames.filter { BackupSection.Filters in sections }.mapNotNull { key -> preferences[stringPreferencesKey(key)]?.let { key to it } }.toMap(),
+            appearance = appearanceNames.filter { appearance }.mapNotNull { key -> preferences[stringPreferencesKey(key)]?.let { key to it } }.toMap(),
+            options = optionNames.filter { appearance }.mapNotNull { key -> preferences[booleanPreferencesKey(key)]?.let { key to it } }.toMap(),
+            fontScale = preferences[fontKey].takeIf { appearance },
+            visits = if (BackupSection.History in sections) HistoryUtil.exportVisits(HistoryUtil.owner(owner)) else emptyList(),
+            drafts = owner?.takeIf { BackupSection.Drafts in sections }?.let { ReplyDrafts.snapshot(it) }.orEmpty(),
+            forumGroups = owner?.takeIf { BackupSection.Groups in sections }?.let { ForumGroups.snapshot(preferences, it) }.orEmpty(),
         )
         val bytes = Json.encodeToString(BackupContents.serializer(), backup).encodeToByteArray()
         require(bytes.size <= MAX_BYTES)
@@ -140,7 +142,7 @@ internal object LocalBackup {
         require(sections.isNotEmpty() && backup.sections().containsAll(sections))
         require(owner != null || sections.none { it.requiresAccount })
         withContext(Dispatchers.IO + NonCancellable) {
-            if (BackupSection.History in sections) HistoryUtil.importVisits(backup.visits)
+            if (BackupSection.History in sections) HistoryUtil.importVisits(backup.visits, HistoryUtil.owner(owner))
             if (BackupSection.Drafts in sections && owner != null) ReplyDrafts.restore(owner, backup.drafts)
             val restored = context.dataStore.edit { preferences ->
                 if (BackupSection.Filters in sections) backup.filters.forEach { (name, rules) ->

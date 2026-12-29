@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.net.Uri
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import android.os.Build
 import android.os.Parcelable
 import kotlinx.parcelize.Parcelize
@@ -209,6 +211,17 @@ internal fun ReplyPageContent(
         initial = false
     )
 
+    val mediaScope = rememberCoroutineScope()
+    var copying by remember(draft) { mutableStateOf(false) }
+    var mediaReady by remember(draft) { mutableStateOf(false) }
+    LaunchedEffect(draft) {
+        val (uris, original) = ReplyDrafts.attachments(draft)
+        if (uris.isNotEmpty()) {
+            viewModel.send(ReplyUiIntent.AddImage(uris))
+            viewModel.send(ReplyUiIntent.ToggleIsOriginImage(original))
+        }
+        mediaReady = true
+    }
     val keyboardController = LocalSoftwareKeyboardController.current
     var initialText by remember { mutableStateOf("") }
     var waitEditTextToSet by remember { mutableStateOf(false) }
@@ -356,7 +369,7 @@ internal fun ReplyPageContent(
         }
     }
 
-    val canSend = !isReplying && (!newThread || title.isNotBlank()) &&
+    val canSend = mediaReady && !copying && !isReplying && (!newThread || title.isNotBlank()) &&
         (curText.isNotBlank() || selectedImageList.isNotEmpty())
     fun submit() {
         viewModel.submit(ReplyRequest(
@@ -369,9 +382,21 @@ internal fun ReplyPageContent(
     }
 
     fun acceptImages(uris: List<Uri>) {
-        if (uris.isEmpty()) return
-        viewModel.send(ReplyUiIntent.AddImage(uris.map(Uri::toString)))
-        viewModel.send(ReplyUiIntent.SwitchPanel(IMAGE))
+        if (uris.isEmpty() || copying || isReplying) return
+        copying = true
+        mediaScope.launch {
+            try {
+                val files = ReplyDrafts.attach(draft, draftEditor, uris)
+                viewModel.send(ReplyUiIntent.AddImage(files))
+                viewModel.send(ReplyUiIntent.SwitchPanel(IMAGE))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                context.toastShort(R.string.draft_image_failed)
+            } finally {
+                copying = false
+            }
+        }
     }
 
     // Keep the result registered for the lifetime of the editor, including IME/panel changes.
@@ -582,33 +607,31 @@ internal fun ReplyPageContent(
                     modifier = Modifier.size(24.dp)
                 )
             }
-            if (inline || postId == null || postId == 0L) {
-                IconButton(
-                    onClick = { if (selectedImageList.isEmpty()) chooseImages() else switchToPanel(IMAGE) },
-                    enabled = !isReplying,
-                    shapes = IconButtonDefaults.shapes(),
-                ) {
-                    BadgedBox(
-                        badge = {
-                            if (selectedImageList.isNotEmpty()) {
-                                Badge(
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                                ) {
-                                    Text(
-                                        text = "${selectedImageList.size}",
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                }
+            IconButton(
+                onClick = { if (selectedImageList.isEmpty()) chooseImages() else switchToPanel(IMAGE) },
+                enabled = mediaReady && !copying && !isReplying,
+                shapes = IconButtonDefaults.shapes(),
+            ) {
+                BadgedBox(
+                    badge = {
+                        if (selectedImageList.isNotEmpty()) {
+                            Badge(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                            ) {
+                                Text(
+                                    text = "${selectedImageList.size}",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
                             }
                         }
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ms_image),
-                            contentDescription = stringResource(id = R.string.insert_photo),
-                            modifier = Modifier.size(24.dp)
-                        )
                     }
+                ) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ms_image),
+                        contentDescription = stringResource(id = R.string.insert_photo),
+                        modifier = Modifier.size(24.dp)
+                    )
                 }
             }
             Spacer(modifier = Modifier.weight(1f))
@@ -618,7 +641,7 @@ internal fun ReplyPageContent(
                 }
             }
 
-            if (isReplying) {
+            if (isReplying || copying) {
                 LoadingIndicator(
                     modifier = Modifier.size(24.dp),
                     color = MaterialTheme.colorScheme.primary
@@ -663,10 +686,14 @@ internal fun ReplyPageContent(
                             selectedImages = selectedImageList,
                             onChooseImages = ::chooseImages,
                             onRemoveImage = {
-                                viewModel.send(ReplyUiIntent.RemoveImage(it))
+                                if (!copying && !isReplying) {
+                                    selectedImageList.getOrNull(it)?.let { uri -> ReplyDrafts.removeImage(draft, uri) }
+                                    viewModel.send(ReplyUiIntent.RemoveImage(it))
+                                }
                             },
                             isOriginImage = isOriginImage,
                             onIsOriginImageChange = {
+                                ReplyDrafts.original(draft, it)
                                 viewModel.send(ReplyUiIntent.ToggleIsOriginImage(it))
                             },
                             modifier = Modifier
@@ -728,7 +755,7 @@ fun ReplyPage(
     tbs: String? = null,
     tbsAccountId: String? = null,
     newThread: Boolean = false,
-    viewModel: ReplyViewModel = pageViewModel(),
+    viewModel: ReplyViewModel = pageViewModel<ReplyViewModel>(key = "editor:${AccountUtil.LocalAccount.current?.uid}"),
 ) {
     val account = AccountUtil.LocalAccount.current
     if (account == null) {

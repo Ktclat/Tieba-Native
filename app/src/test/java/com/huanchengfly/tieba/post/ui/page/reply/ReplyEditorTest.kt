@@ -233,6 +233,25 @@ class ReplyEditorTest {
         assertTrue(ReplyArgs(1, "旅行", 101, postId = 12, subPostId = 201).hasValidTarget)
     }
 
+    @Test fun imageOnlyDraftSurvivesReopenAndDeletesLocalCopy() = runBlocking {
+        LitePal.initialize(App.INSTANCE)
+        val uri = android.net.Uri.parse("content://test.provider/photo/draft")
+        val image = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)
+        val bytes = java.io.ByteArrayOutputStream()
+        image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bytes)
+        org.robolectric.Shadows.shadowOf(App.INSTANCE.contentResolver).registerInputStream(uri, bytes.toByteArray().inputStream())
+        val target = ReplyDrafts.threadTarget("93", 34)
+        ReplyDrafts.clear(target)
+        val files = ReplyDrafts.attach(target, ReplyDrafts.Editor(34, "图片", 0), listOf(uri))
+        ReplyDrafts.original(target, true)
+        assertEquals(files to true, ReplyDrafts.attachments(target))
+        assertTrue(ReplyDrafts.list("93").any { it.body.contains("1 张图片") })
+        assertTrue(ReplyDrafts.snapshot("93").isEmpty())
+        assertTrue(ReplyDrafts.attachments(ReplyDrafts.threadTarget("94", 34)).first.isEmpty())
+        ReplyDrafts.clear(target)
+        assertTrue(!java.io.File(android.net.Uri.parse(files.single()).path!!).exists())
+    }
+
     @Test fun attachmentsKeepOrderDeduplicateAndRespectTheLimit() {
         val selected = ReplyUiIntent.AddImage(listOf("a", "a", "b")).reduce(ReplyUiState())
         val full = ReplyUiIntent.AddImage((1..10).map(Int::toString)).reduce(selected)

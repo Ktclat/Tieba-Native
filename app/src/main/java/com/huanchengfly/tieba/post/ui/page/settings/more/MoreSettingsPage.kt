@@ -44,6 +44,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun MoreSettingsPage(
     navigator: DestinationsNavigator,
+    highlight: Int = -1,
 ) {
     val coroutineScope = rememberCoroutineScope()
     MyScaffold(
@@ -71,6 +72,7 @@ fun MoreSettingsPage(
             }
         }
         PrefsScreen(
+            highlight = highlight,
             dataStore = LocalContext.current.dataStore,
             dividerThickness = 0.dp,
             modifier = Modifier

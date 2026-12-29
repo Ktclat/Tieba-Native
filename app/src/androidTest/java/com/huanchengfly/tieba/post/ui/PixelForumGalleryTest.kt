@@ -393,6 +393,12 @@ class PixelForumGalleryTest {
         assertEquals(setOf(BackupSection.Filters), selected)
     }
 
+    private fun pickedPhoto(): Uri {
+        val directory = File(target.cacheDir, ".shareTemp").apply { mkdirs() }
+        val image = photo("trail-map").copyTo(File(directory, "picked.png"), overwrite = true)
+        return androidx.core.content.FileProvider.getUriForFile(target, "${target.packageName}.share.FileProvider", image)
+    }
+
     private fun photo(name: String): File {
         val file = File(target.cacheDir, "$name.png")
         instrumentation.context.assets.open(file.name).use { source -> file.outputStream().use { source.copyTo(it) } }
@@ -487,7 +493,7 @@ class PixelForumGalleryTest {
     }
 
     @Test fun reopenReplyEditorAndAttachAPhotoInTheThreadComposer() {
-        val uri = Uri.fromFile(photo("trail-map"))
+        val uri = pickedPhoto()
         // Keep the phone offline and supply the same result that Android's picker delivers.
         val picker = object : ActivityResultRegistryOwner {
             override val activityResultRegistry = object : ActivityResultRegistry() {
@@ -521,7 +527,10 @@ class PixelForumGalleryTest {
         }
         compose.runOnIdle { mode = 2 }
         compose.onNodeWithContentDescription(target.getString(R.string.insert_photo)).performClick()
-        compose.waitUntil(8_000) { model.uiState.value.selectedImageList == listOf(uri.toString()) }
+        compose.waitUntil(8_000) { model.uiState.value.selectedImageList.size == 1 }
+        val saved = File(requireNotNull(Uri.parse(model.uiState.value.selectedImageList.single()).path))
+        assertTrue(saved.canonicalPath.startsWith(target.noBackupFilesDir.canonicalPath + "/draft-images/"))
+        assertTrue(saved.readBytes().contentEquals(requireNotNull(target.contentResolver.openInputStream(uri)).use { it.readBytes() }))
         val remove = compose.onNodeWithContentDescription(target.getString(R.string.desc_remove_image))
         compose.waitUntil(8_000) { remove.isDisplayed() }
         compose.onNodeWithContentDescription(target.getString(R.string.desc_add_image)).assertIsDisplayed()
@@ -562,7 +571,7 @@ class PixelForumGalleryTest {
     }
 
     @Test fun dockedReplyKeepsTheDiscussionScrollableAndInsertsAnEmojiAndPhoto() {
-        val uri = Uri.fromFile(photo("trail-map"))
+        val uri = pickedPhoto()
         val picker = object : ActivityResultRegistryOwner {
             override val activityResultRegistry = object : ActivityResultRegistry() {
                 override fun <I, O> onLaunch(

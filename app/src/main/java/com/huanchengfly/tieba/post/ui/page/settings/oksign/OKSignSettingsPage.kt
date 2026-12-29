@@ -45,6 +45,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun OKSignSettingsPage(
     navigator: DestinationsNavigator,
+    highlight: Int = -1,
 ) {
     val coroutineScope = rememberCoroutineScope()
     MyScaffold(
@@ -62,6 +63,7 @@ fun OKSignSettingsPage(
         val dataStore = context.dataStore
         val snackbarHostState = LocalSnackbarHostState.current
         PrefsScreen(
+            highlight = highlight,
             dataStore = dataStore,
             dividerThickness = 0.dp,
             modifier = Modifier

@@ -40,6 +40,19 @@ class LocalBlockRules private constructor(private val groups: Map<BlockRuleTarge
             return Pattern.quote(selection).replace("\r", "\\r").replace("\n", "\\n")
         }
 
+        internal fun matchingLines(target: BlockRuleTarget, rules: String, sample: String): List<Int> =
+            rules.lineSequence().mapIndexedNotNull { index, line ->
+                if (line.isBlank()) return@mapIndexedNotNull null
+                val group = compileGroup(line)
+                val matcher = LocalBlockRules(mapOf(target to group))
+                val hit = when (target) {
+                    BlockRuleTarget.FORUM -> matcher.blocksForum(sample)
+                    BlockRuleTarget.USER -> matcher.blocksUser(sample)
+                    BlockRuleTarget.COMMENT -> matcher.blocksComment(sample)
+                }
+                if (hit) index + 1 else null
+            }.toList()
+
         fun validate(text: String): BlockRuleError? = compileGroup(text).firstError
 
         fun fromText(forum: String = "", user: String = "", comment: String = ""): LocalBlockRules {

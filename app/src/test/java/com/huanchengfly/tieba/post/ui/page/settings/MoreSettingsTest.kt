@@ -7,6 +7,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -31,6 +33,17 @@ import org.robolectric.annotation.GraphicsMode
 class MoreSettingsTest {
     @get:Rule(order = 0) val appContext = AppContextRule()
     @get:Rule(order = 1) val compose = createComposeRule()
+
+    @Test fun settingSearchSupportsChinesePinyinAndInitials() {
+        compose.setContent { TiebaLiteTheme { SettingsSearch(EmptyDestinationsNavigator) {} } }
+        val field = compose.onNode(hasSetTextAction())
+        for (term in listOf("浏览记录", "liulanjilu", "LLJL")) {
+            field.performTextReplacement(term)
+            compose.onNodeWithText(App.INSTANCE.getString(R.string.record_browsing_history)).assertIsDisplayed()
+        }
+        field.performTextReplacement("xfdbdhl")
+        compose.onNodeWithText(App.INSTANCE.getString(R.string.title_floating_navigation_bar)).assertIsDisplayed()
+    }
 
     @Test fun browserTabsAreEnabledWhenInternalBrowserIsTurnedOff() {
         lateinit var host: View

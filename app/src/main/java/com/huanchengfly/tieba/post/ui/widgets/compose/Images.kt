@@ -1,12 +1,11 @@
 package com.huanchengfly.tieba.post.ui.widgets.compose
 
 import android.content.Context
+import kotlinx.coroutines.flow.first
 import android.graphics.Color
-import android.util.Log
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -247,6 +246,15 @@ fun NetworkImage(
 
     var layoutOffset by remember { mutableStateOf(Offset.Zero) }
 
+    val list = LocalImageList.current
+    // Only defer new requests. A fling should never restart already visible downloads.
+    var deferred by remember(imageUri, list) { mutableStateOf(list?.isScrollInProgress == true) }
+    if (deferred && list != null) {
+        LaunchedEffect(list, imageUri) {
+            androidx.compose.runtime.snapshotFlow { list.isScrollInProgress }.first { !it }
+            deferred = false
+        }
+    }
     val request = remember(imageUri, shouldLoad, colorMask) {
         DisplayRequest(context, imageUri) {
             placeholder(ImageUtil.getPlaceHolder(context, 0))
@@ -261,6 +269,21 @@ fun NetworkImage(
     }
 
     val state = rememberAsyncImageState()
+    val animated = (state.result as? DisplayResult.Success)?.drawable as? android.graphics.drawable.Animatable
+    if (animated != null && list != null) {
+        LaunchedEffect(list, animated) {
+            var paused = false
+            androidx.compose.runtime.snapshotFlow { list.isScrollInProgress }.collect { scrolling ->
+                if (scrolling && animated.isRunning) {
+                    animated.stop()
+                    paused = true
+                } else if (!scrolling && paused) {
+                    animated.start()
+                    paused = false
+                }
+            }
+        }
+    }
     val imageAspectRatio by remember {
         derivedStateOf {
             with(state.result) {
@@ -310,14 +333,10 @@ fun NetworkImage(
                     )
                 }
             }
-            .pointerInput(Unit) {
-                detectDragGesturesAfterLongPress { change, dragAmount ->
-                    Log.i("NetworkImage", "dragAmount: $dragAmount")
-                }
-            }
             .then(modifier)
     ) {
-        AsyncImage(
+        if (deferred) Box(Modifier.fillMaxSize())
+        else AsyncImage(
             request = request,
             modifier = Modifier
                 .fillMaxSize()

@@ -163,11 +163,21 @@ fun HistoryPage(navigator: DestinationsNavigator) {
             }
         }
     }
+    val historyOwner = HistoryUtil.owner()
     if (confirmClear) {
+        var includeLegacy by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text(stringResource(R.string.title_history_delete)) },
-            text = { Text(stringResource(R.string.history_clear_message)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.history_clear_message))
+                    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(includeLegacy, { includeLegacy = it })
+                        Text("同时清除旧版无法区分账号的记录")
+                    }
+                }
+            },
             dismissButton = {
                 TextButton(onClick = { confirmClear = false }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.button_cancel)) }
             },
@@ -178,7 +188,7 @@ fun HistoryPage(navigator: DestinationsNavigator) {
                         clearing = true
                         scope.launch {
                             val message = try {
-                                withContext(Dispatchers.IO) { HistoryUtil.deleteAll() }
+                                withContext(Dispatchers.IO) { HistoryUtil.deleteAll(includeLegacy, historyOwner) }
                                 context.getString(R.string.toast_clear_success)
                             } catch (cancelled: CancellationException) {
                                 throw cancelled

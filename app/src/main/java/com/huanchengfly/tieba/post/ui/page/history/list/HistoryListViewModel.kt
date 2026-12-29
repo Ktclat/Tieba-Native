@@ -21,6 +21,7 @@ import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 abstract class HistoryListViewModel(private val type: Int) : ViewModel() {
+    private val account = HistoryUtil.owner()
     private val state = MutableStateFlow(HistoryListUiState())
     val uiState = state.asStateFlow()
     private val deleteEvents = Channel<HistoryListUiEvent.Delete>(Channel.BUFFERED)
@@ -50,7 +51,7 @@ abstract class HistoryListViewModel(private val type: Int) : ViewModel() {
             // Complete each read and publish its rows before applying a queued deletion.
             operations.withLock {
                 try {
-                    val page = withContext(Dispatchers.IO) { HistoryUtil.search(type, query, after) }
+                    val page = withContext(Dispatchers.IO) { HistoryUtil.search(type, query, after, account) }
                     val old = state.value
                     next = page.next
                     state.value = old.copy(
@@ -73,7 +74,7 @@ abstract class HistoryListViewModel(private val type: Int) : ViewModel() {
         viewModelScope.launch {
             operations.withLock {
                 try {
-                    withContext(Dispatchers.IO) { HistoryUtil.delete(type, id) }
+                    withContext(Dispatchers.IO) { HistoryUtil.delete(type, id, account) }
                     val old = state.value
                     val remaining = old.rows.filterNot { it.id == id }
                     state.value = old.copy(rows = remaining)

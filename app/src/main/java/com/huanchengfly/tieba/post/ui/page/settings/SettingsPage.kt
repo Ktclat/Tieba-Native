@@ -104,6 +104,11 @@ fun NowAccountItem(account: Account?, modifier: Modifier = Modifier) {
 @Destination
 @Composable
 fun SettingsPage(navigator: DestinationsNavigator) {
+    val search = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (search.value) {
+        SettingsSearch(navigator) { search.value = false }
+        return
+    }
     ProvideNavigator(navigator = navigator) {
         MyScaffold(
             backgroundColor = MaterialTheme.colorScheme.surface,
@@ -115,6 +120,11 @@ fun SettingsPage(navigator: DestinationsNavigator) {
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.titleLarge,
                         )
+                    },
+                    actions = {
+                        androidx.compose.material3.IconButton(onClick = { search.value = true }) {
+                            androidx.compose.material3.Icon(ImageVector.vectorResource(R.drawable.ms_search), "搜索设置")
+                        }
                     },
                     navigationIcon = {
                         BackNavigationIcon(onBackPressed = { navigator.navigateUp() })
@@ -165,7 +175,7 @@ fun SettingsPage(navigator: DestinationsNavigator) {
                                 }
                             },
                             darkenOnDisable = false,
-                            onClick = { navigator.navigate(CustomSettingsPageDestination) },
+                            onClick = { navigator.navigate(CustomSettingsPageDestination()) },
                         )
                     }
                     prefsItem {
@@ -182,7 +192,7 @@ fun SettingsPage(navigator: DestinationsNavigator) {
                                 }
                             },
                             darkenOnDisable = false,
-                            onClick = { navigator.navigate(HabitSettingsPageDestination) },
+                            onClick = { navigator.navigate(HabitSettingsPageDestination()) },
                         )
                     }
                 }
@@ -218,7 +228,7 @@ fun SettingsPage(navigator: DestinationsNavigator) {
                                 }
                             },
                             darkenOnDisable = false,
-                            onClick = { navigator.navigate(OKSignSettingsPageDestination) },
+                            onClick = { navigator.navigate(OKSignSettingsPageDestination()) },
                         )
                     }
                     prefsItem {
@@ -235,7 +245,7 @@ fun SettingsPage(navigator: DestinationsNavigator) {
                                 }
                             },
                             darkenOnDisable = false,
-                            onClick = { navigator.navigate(MoreSettingsPageDestination) },
+                            onClick = { navigator.navigate(MoreSettingsPageDestination()) },
                         )
                     }
                 }

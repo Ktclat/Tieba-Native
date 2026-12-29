@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.dp
 import com.huanchengfly.tieba.post.arch.GlobalEvent
 import com.huanchengfly.tieba.post.arch.onGlobalEvent
 
+internal val LocalImageList = androidx.compose.runtime.staticCompositionLocalOf<LazyListState?> { null }
+
 @Composable
 fun MyLazyColumn(
     modifier: Modifier = Modifier,
@@ -37,17 +39,19 @@ fun MyLazyColumn(
         state.animateScrollToItem(0)
     }
 
-    LazyColumn(
-        modifier = modifier,
-        state = state,
-        contentPadding = contentPadding,
-        reverseLayout = reverseLayout,
-        verticalArrangement = verticalArrangement,
-        horizontalAlignment = horizontalAlignment,
-        flingBehavior = flingBehavior,
-        userScrollEnabled = userScrollEnabled,
-        content = content
-    )
+    androidx.compose.runtime.CompositionLocalProvider(LocalImageList provides state) {
+        LazyColumn(
+            modifier = modifier,
+            state = state,
+            contentPadding = contentPadding,
+            reverseLayout = reverseLayout,
+            verticalArrangement = verticalArrangement,
+            horizontalAlignment = horizontalAlignment,
+            flingBehavior = flingBehavior,
+            userScrollEnabled = userScrollEnabled,
+            content = content
+        )
+    }
 }
 
 @Composable

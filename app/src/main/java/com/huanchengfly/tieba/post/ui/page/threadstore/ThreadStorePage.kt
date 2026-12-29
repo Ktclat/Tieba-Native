@@ -4,6 +4,7 @@ package com.huanchengfly.tieba.post.ui.page.threadstore
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -69,6 +70,9 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
 import com.huanchengfly.tieba.post.ui.widgets.compose.UserHeader
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
 import com.huanchengfly.tieba.post.utils.HistoryUtil
+import com.huanchengfly.tieba.post.dataStore
+import com.huanchengfly.tieba.post.collectPreferenceAsState
+import com.huanchengfly.tieba.post.utils.RecordBrowsingHistoryKey
 import com.huanchengfly.tieba.post.utils.StringUtil
 import com.huanchengfly.tieba.post.utils.StringUtil.getUsernameAnnotatedString
 import com.huanchengfly.tieba.post.utils.appPreferences
@@ -137,8 +141,11 @@ private fun AccountFavorites(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val ids = remember(state.data) { state.data.map { it.threadId } }
-    val visits = remember(ids) {
-        HistoryUtil.threadVisits(ids).catch { error ->
+    val historyOwner = HistoryUtil.owner(LocalAccount.current?.uid)
+    val recording by LocalContext.current.dataStore.collectPreferenceAsState(RecordBrowsingHistoryKey, true)
+    val visits = remember(ids, recording) {
+        if (!recording) return@remember kotlinx.coroutines.flow.flowOf(ids.toSet() to emptyMap<String, FavoriteReadingPosition>())
+        HistoryUtil.threadVisits(ids, historyOwner).catch { error ->
             if (error !is Exception || error is CancellationException) throw error
             emit(emptyList())
         }.map { rows ->
@@ -176,7 +183,7 @@ private fun AccountFavorites(
                 scope.launch(Dispatchers.Main.immediate) {
                     try {
                         val position = try {
-                            val latest = HistoryUtil.latestThreadVisit(info.threadId)
+                            val latest = if (recording) HistoryUtil.latestThreadVisit(info.threadId, historyOwner) else null
                             FavoriteReadingPosition.fromHistory(latest?.extras)
                         } catch (cancelled: CancellationException) {
                             throw cancelled
@@ -214,6 +221,49 @@ internal fun FavoriteListContent(
     knownHistory: Set<String>? = null,
     defaultOnlyAuthor: Boolean = false,
 ) {
+    val owner = LocalAccount.current?.uid
+    val context = LocalContext.current
+    val storage = remember(owner) { context.getSharedPreferences("favorite-folders-$owner", 0) }
+    var folders by remember(owner) { mutableStateOf(storage.all.mapValues { it.value as? String ?: "" }) }
+    var folder by remember(owner) { mutableStateOf<String?>(null) }
+    var selecting by remember(owner) { mutableStateOf(false) }
+    var checked by remember(owner) { mutableStateOf(emptySet<String>()) }
+    var choosing by remember(owner) { mutableStateOf(false) }
+    var name by remember(owner) { mutableStateOf("") }
+    fun assign(destination: String) {
+        val changes = storage.edit()
+        for (id in checked) {
+            if (destination.isBlank()) changes.remove(id) else changes.putString(id, destination.trim())
+        }
+        changes.apply()
+        folders = storage.all.mapValues { it.value as? String ?: "" }
+        checked = emptySet()
+        choosing = false
+        selecting = false
+        folder = destination.trim().ifBlank { null }
+        name = ""
+    }
+    val categories = remember(folders) { folders.values.distinct().sorted() }
+    if (choosing) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { choosing = false },
+        title = { Text("移动 ${checked.size} 项到本地收藏夹") },
+        text = {
+            Column {
+                androidx.compose.material3.OutlinedTextField(
+                    value = name, onValueChange = { name = it.take(30) },
+                    singleLine = true, label = { Text("新建收藏夹") },
+                )
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().height(240.dp)) {
+                    items(categories) { label ->
+                        TextButton(onClick = { assign(label) }) { Text(label) }
+                    }
+                    item { TextButton(onClick = { assign("") }) { Text("移出收藏夹，保留收藏") } }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { assign(name) }, enabled = name.isNotBlank()) { Text("新建并移动") } },
+        dismissButton = { TextButton(onClick = { choosing = false }) { Text("取消") } },
+    )
     var keyword by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(FavoriteFilter.ALL) }
     val query = keyword.trim()
@@ -233,13 +283,14 @@ internal fun FavoriteListContent(
         }
     }
     val awaitingHistory = filter != FavoriteFilter.ALL && knownHistory != null && allowed.any { it.threadId !in knownHistory }
-    val visible = remember(allowed, query, filter, positions, knownHistory) {
+    val visible = remember(allowed, query, filter, positions, knownHistory, folders, folder) {
         allowed.filter {
+            (folder == null || folders[it.threadId] == folder) &&
             (filter == FavoriteFilter.ALL || knownHistory == null || it.threadId in knownHistory) &&
                 it.matchesFavoriteQuery(query) && filter.matches(it, positions[it.threadId])
         }
     }
-    val filtering = query.isNotEmpty() || filter != FavoriteFilter.ALL
+    val filtering = folder != null || query.isNotEmpty() || filter != FavoriteFilter.ALL
     val scanning = filtering || (allowed.isEmpty() && state.nextOffset > 0)
     val scanNext = scanning && state.hasMore && !state.isRefreshing && !state.isLoadingMore && state.error == null
     LaunchedEffect(scanNext, state.nextOffset) {
@@ -256,6 +307,25 @@ internal fun FavoriteListContent(
             prependIcon = { Icon(painterResource(R.drawable.ms_search), contentDescription = null) },
         )
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (owner != null) {
+                item {
+                    TextButton(onClick = { selecting = !selecting; checked = emptySet() }) {
+                        Text(if (selecting) "取消" else "整理")
+                    }
+                }
+                if (selecting) {
+                    item { TextButton(onClick = { choosing = true }, enabled = checked.isNotEmpty()) {
+                        Text("移动 (${checked.size})")
+                    } }
+                    item { TextButton(onClick = { checked = visible.map { it.threadId }.toSet() }) { Text("全选当前列表") } }
+                } else {
+                    items(categories) { label ->
+                        FilterChip(selected = folder == label, onClick = {
+                            folder = if (folder == label) null else label
+                        }, label = { Text(label) })
+                    }
+                }
+            }
             items(FavoriteFilter.entries) { choice ->
                 FilterChip(
                     selected = choice == filter, onClick = {
@@ -267,7 +337,7 @@ internal fun FavoriteListContent(
             }
         }
         Box(Modifier.fillMaxSize().pullToRefresh(isRefreshing = state.isRefreshing, state = pull, onRefresh = onRefresh)) {
-            val lazyState = key(query, filter) { rememberLazyListState() }
+            val lazyState = key(query, filter, folder) { rememberLazyListState() }
             LoadMoreLayout(
                 isLoading = state.isLoadingMore, onLoadMore = onLoadMore, loadEnd = !state.hasMore,
                 lazyListState = lazyState, isEmpty = visible.isEmpty(),
@@ -276,12 +346,18 @@ internal fun FavoriteListContent(
                 MyLazyColumn(modifier = Modifier.fillMaxSize(), state = lazyState) {
                     items(visible, key = { it.threadId }) { info ->
                         val position = positions[info.threadId].takeIf { knownHistory == null || info.threadId in knownHistory }
-                        StoreItem(
-                            info = info, position = position,
-                            onUserClick = { info.author?.lzUid?.toLongOrNull()?.let(onUserClick) },
-                            onClick = { onOpen(info, position) },
-                            onDelete = { onDelete(info.threadId) },
-                        )
+                        fun toggle() {
+                            checked = if (info.threadId in checked) checked - info.threadId else checked + info.threadId
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (selecting) androidx.compose.material3.Checkbox(info.threadId in checked, { toggle() })
+                            StoreItem(
+                                info = info, position = position,
+                                onUserClick = { info.author?.lzUid?.toLongOrNull()?.let(onUserClick) },
+                                onClick = { if (selecting) toggle() else onOpen(info, position) },
+                                onDelete = { onDelete(info.threadId) },
+                            )
+                        }
                     }
                     if (state.error != null) {
                         item {

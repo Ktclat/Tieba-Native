@@ -96,9 +96,9 @@ internal fun HistoryListPage(
     onClearQuery: () -> Unit,
     onMessage: (String) -> Unit,
     viewModel: HistoryListViewModel = if (type == HistoryUtil.TYPE_THREAD) {
-        hiltViewModel<ThreadHistoryListViewModel>()
+        hiltViewModel<ThreadHistoryListViewModel>(key = "threads:${HistoryUtil.owner()}")
     } else {
-        hiltViewModel<ForumHistoryListViewModel>()
+        hiltViewModel<ForumHistoryListViewModel>(key = "forums:${HistoryUtil.owner()}")
     },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()

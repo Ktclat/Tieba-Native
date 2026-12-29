@@ -3,6 +3,9 @@
 package com.huanchengfly.tieba.post.ui.page.offline
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -53,7 +56,69 @@ fun OfflineThreadsPage(navigator: DestinationsNavigator) {
     val scope = rememberCoroutineScope()
     var threads by remember(owner) { mutableStateOf<List<OfflineThread>?>(null) }
     var pending by remember(owner) { mutableStateOf<OfflineThread?>(null) }
-    LaunchedEffect(owner) { threads = OfflineThreads.list(context, owner) }
+    var usage by remember(owner) { mutableStateOf(0L) }
+    var limit by remember(owner) { mutableStateOf(OfflineThreads.limit(context, owner)) }
+    var result by remember(owner) { mutableStateOf("") }
+    var verifying by remember(owner) { mutableStateOf(false) }
+    var manage by remember(owner) { mutableStateOf(false) }
+    var selecting by remember(owner) { mutableStateOf(false) }
+    var selection by remember(owner) { mutableStateOf(emptySet<Long>()) }
+    fun cancelSelection() {
+        selecting = false
+        selection = emptySet()
+    }
+    androidx.activity.compose.BackHandler(selecting) { cancelSelection() }
+    var clearAll by remember(owner) { mutableStateOf(false) }
+    suspend fun reload() {
+        threads = OfflineThreads.list(context, owner)
+        usage = OfflineThreads.usage(context, owner)
+    }
+    LaunchedEffect(owner) { reload() }
+    if (manage) AlertDialog(
+        onDismissRequest = { manage = false },
+        title = { Text("离线存储上限") },
+        text = {
+            androidx.compose.foundation.layout.Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("调低上限会暂停超额保存，已有内容会保留。")
+                TextButton(enabled = !verifying, onClick = {
+                    verifying = true
+                    result = "正在检查…"
+                    scope.launch {
+                        try {
+                            val issues = OfflineThreads.verify(context, owner)
+                            result = if (issues == 0) "检查通过" else "发现 $issues 处异常，请重新保存相关帖子"
+                        } finally { verifying = false }
+                    }
+                }) { Text("检查离线文件") }
+                if (result.isNotEmpty()) Text(result, style = MaterialTheme.typography.bodySmall)
+                OfflineThreads.limits.forEach { size ->
+                    TextButton(onClick = {
+                        OfflineThreads.setLimit(context, owner, size)
+                        limit = size
+                        manage = false
+                    }) { Text(if (size == limit) "$size MB · 当前" else "$size MB") }
+                }
+            }
+        },
+        dismissButton = { TextButton(onClick = { manage = false; clearAll = true }) { Text("清空离线内容") } },
+        confirmButton = { TextButton(onClick = { manage = false }) { Text("关闭") } },
+    )
+    if (clearAll) AlertDialog(
+        onDismissRequest = { clearAll = false },
+        title = { Text(if (selecting) "删除选中的 ${selection.size} 篇离线帖？" else "清空当前账号的离线内容？") },
+        text = { Text("将移除已保存的帖子及图片，无法撤销。") },
+        confirmButton = { TextButton(onClick = {
+            clearAll = false
+            val batch = selection.takeIf { selecting }
+            cancelSelection()
+            scope.launch {
+                if (batch == null) OfflineThreads.clear(context, owner)
+                else batch.forEach { id -> OfflineThreads.delete(context, owner, id) }
+                reload()
+            }
+        }) { Text("删除") } },
+        dismissButton = { TextButton(onClick = { clearAll = false }) { Text("取消") } },
+    )
     pending?.let { thread ->
         AlertDialog(
             onDismissRequest = { pending = null },
@@ -63,7 +128,7 @@ fun OfflineThreadsPage(navigator: DestinationsNavigator) {
                 pending = null
                 scope.launch {
                     OfflineThreads.delete(context, owner, thread.id)
-                    threads = OfflineThreads.list(context, owner)
+                    reload()
                 }
             }) { Text(stringResource(R.string.offline_delete)) } },
             dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(R.string.button_cancel)) } },
@@ -71,20 +136,50 @@ fun OfflineThreadsPage(navigator: DestinationsNavigator) {
     }
     Scaffold(topBar = {
         TopAppBar(title = { Text(stringResource(R.string.offline_threads)) },
-            navigationIcon = { BackNavigationIcon { navigator.navigateUp() } })
+            navigationIcon = { BackNavigationIcon { if (selecting) cancelSelection() else navigator.navigateUp() } },
+            actions = {
+                if (selecting) {
+                    TextButton(onClick = { clearAll = true }, enabled = selection.isNotEmpty()) {
+                        Text("删除 (${selection.size})")
+                    }
+                } else if (!threads.isNullOrEmpty()) {
+                    TextButton(onClick = { selecting = true }) { Text("多选") }
+                }
+            })
     }) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize()) {
+            if (!selecting) item {
+                ListItem(
+                    headlineContent = { Text("离线存储 · " + android.text.format.Formatter.formatShortFileSize(context, usage) + " / $limit MB") },
+                    supportingContent = {
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { (usage / (limit * 1048576f)).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        )
+                    },
+                    trailingContent = { TextButton(onClick = { manage = true }) { Text("管理") } },
+                    modifier = Modifier.clickable { manage = true },
+                )
+            }
             if (threads?.isEmpty() == true) item {
                 Text(stringResource(R.string.offline_empty), Modifier.padding(20.dp))
             }
             items(threads.orEmpty(), key = { it.id }) { thread ->
+                fun toggle() {
+                    selection = if (thread.id in selection) selection - thread.id else selection + thread.id
+                }
                 ListItem(
                     headlineContent = { Text(thread.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                     supportingContent = { Text(stringResource(R.string.offline_thread_summary, thread.forum, thread.floors.size)) },
-                    modifier = Modifier.clickable { navigator.navigate(OfflineThreadPageDestination(thread.id)) },
-                    trailingContent = { IconButton(onClick = { pending = thread }) {
-                        Icon(ImageVector.vectorResource(R.drawable.ms_delete), stringResource(R.string.offline_delete))
-                    } },
+                    modifier = Modifier.clickable {
+                        if (selecting) toggle() else navigator.navigate(OfflineThreadPageDestination(thread.id))
+                    },
+                    trailingContent = {
+                        if (selecting) Checkbox(thread.id in selection, { toggle() })
+                        else IconButton(onClick = { pending = thread }) {
+                            Icon(ImageVector.vectorResource(R.drawable.ms_delete), stringResource(R.string.offline_delete))
+                        }
+                    },
                 )
             }
         }
@@ -139,6 +234,14 @@ fun OfflineThreadPage(navigator: DestinationsNavigator, threadId: Long) {
                 floor.replies.filterNot { rules.blocksUser(it.author) || rules.blocksComment(it.body) }.forEach {
                     Text(listOf(it.author, it.body).filter(String::isNotBlank).joinToString("\n"), Modifier.padding(start = 32.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
                         style = MaterialTheme.typography.bodySmall)
+                    it.images.forEach { image ->
+                        AsyncImage(
+                            imageUri = OfflineThreads.image(context, owner, threadId, image).toString(),
+                            contentDescription = stringResource(R.string.offline_saved_image),
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxWidth().padding(start = 32.dp, end = 16.dp).heightIn(max = 320.dp),
+                        )
+                    }
                 }
             }
         }

@@ -102,6 +102,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberMenuState
 import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
+import kotlinx.collections.immutable.toImmutableList
 import com.huanchengfly.tieba.post.utils.TiebaUtil
 import kotlinx.coroutines.launch
 
@@ -266,7 +267,11 @@ fun HomePage(
     }
     val forums = rememberVisibleItems(state.forums) { blocksForum(it.forumName) }
     val topForums = rememberVisibleItems(state.topForums) { blocksForum(it.forumName) }
-    val historyForums = rememberVisibleItems(state.historyForums) { blocksForum(it.data) }
+    val historyOwner = com.huanchengfly.tieba.post.utils.HistoryUtil.owner(accountId)
+    val scopedHistory = remember(state.historyForums, historyOwner) {
+        state.historyForums.filter { it.ownerKey == historyOwner }.toImmutableList()
+    }
+    val historyForums = rememberVisibleItems(scopedHistory) { blocksForum(it.data) }
     val expandHistoryForum = state.expandHistoryForum
     val isLoading = state.isLoading
     val error = state.error
@@ -349,7 +354,7 @@ fun HomePage(
     }
 
     var refreshHistoryOnEntry by remember { mutableStateOf(viewModel.initialized) }
-    LaunchedEffect(active) {
+    LaunchedEffect(active, accountId) {
         if (active) {
             if (refreshHistoryOnEntry) viewModel.send(HomeUiIntent.RefreshHistory)
             refreshHistoryOnEntry = true

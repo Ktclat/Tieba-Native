@@ -13,6 +13,7 @@ data class History(
     val extras: String? = null,
     val avatar: String? = null,
     val username: String? = null,
+    val ownerKey: String = "guest",
 ) : LitePalSupport() {
     val id: Long = 0L
 }

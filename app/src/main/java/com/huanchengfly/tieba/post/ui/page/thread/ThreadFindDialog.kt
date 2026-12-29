@@ -40,15 +40,26 @@ internal fun findThreadEntries(entries: List<ThreadFindEntry>, query: String): L
     }
 }
 
+internal fun nextReadingEntry(entries: List<ThreadFindEntry>, postId: Long, floor: Long?): ThreadFindEntry? {
+    val anchor = entries.firstOrNull { it.postId == postId && it.nestedId == null }
+    val lastFloor = anchor?.floor?.toLong() ?: floor ?: return anchor
+    return entries.firstOrNull { it.nestedId == null && it.floor.toLong() == lastFloor + 1 } ?: anchor
+}
+
 @Composable
 internal fun ThreadFindDialog(
     entries: List<ThreadFindEntry>,
+    resumeFloor: Int? = null,
+    onResume: () -> Unit = {},
     onDismiss: () -> Unit,
     onOpen: (ThreadFindEntry) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
     val term = query.trim()
-    val matches = remember(term, entries) { findThreadEntries(entries, term) }
+    val matches = remember(term, entries) {
+        if (term.isEmpty()) entries.filter { it.nestedId == null }.distinctBy { it.floor }.sortedBy { it.floor }
+        else findThreadEntries(entries, term)
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.thread_find)) },
@@ -60,10 +71,13 @@ internal fun ThreadFindDialog(
                     supportingText = { Text(stringResource(R.string.thread_find_scope)) },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
+                if (term.isEmpty() && resumeFloor != null) {
+                    TextButton(onClick = onResume) { Text("上次读到 ${resumeFloor} 楼 · 继续阅读") }
+                }
                 if (term.isNotEmpty() && matches.isEmpty()) {
                     Text(stringResource(R.string.thread_find_no_match), style = MaterialTheme.typography.bodyMedium)
                 }
-                LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
                     items(matches) { hit ->
                         val match = hit.body.indexOf(term, ignoreCase = true)
                         val start = (match - 28).coerceAtLeast(0)

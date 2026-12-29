@@ -83,9 +83,14 @@ fun LocalBackupPage(navigator: DestinationsNavigator) {
         }
     }
 
+    val available = BackupSection.entries.filter { !it.requiresAccount || account != null }
+    var exportMask by androidx.compose.runtime.saveable.rememberSaveable(account) {
+        mutableStateOf(available.sumOf { 1 shl it.ordinal })
+    }
+    val exportSections = available.filter { exportMask and (1 shl it.ordinal) != 0 }.toSet()
     val exportDocument = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) runBackup(R.string.backup_exporting, R.string.backup_export_failed) {
-            LocalBackup.export(context, uri, account)
+            LocalBackup.export(context, uri, account, exportSections)
             R.string.backup_exported
         }
     }
@@ -141,12 +146,30 @@ fun LocalBackupPage(navigator: DestinationsNavigator) {
                 info = stringResource(R.string.backup_export_summary),
                 icon = R.drawable.ms_download,
             ) {
+                available.forEach { section ->
+                    val selected = section in exportSections
+                    Row(
+                        Modifier.fillMaxWidth().toggleable(selected, enabled = operation == null, role = Role.Checkbox) {
+                            exportMask = exportMask xor (1 shl section.ordinal)
+                        }.heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(selected, onCheckedChange = null)
+                        Text(when (section) {
+                            BackupSection.Appearance -> "外观与使用习惯"
+                            BackupSection.Filters -> "屏蔽规则"
+                            BackupSection.History -> "浏览记录"
+                            BackupSection.Drafts -> "文字草稿（不含图片）"
+                            BackupSection.Groups -> "自定义吧组"
+                        }, Modifier.padding(start = 12.dp))
+                    }
+                }
                 Button(
                     onClick = {
                         val date = java.time.LocalDate.now().toString()
                         exportDocument.launch("Tieba-Native-backup-$date.json")
                     },
-                    enabled = operation == null,
+                    enabled = operation == null && exportSections.isNotEmpty(),
                 ) { Text(stringResource(R.string.backup_choose_save_location)) }
             }
             BackupActionCard(

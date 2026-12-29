@@ -404,7 +404,7 @@ internal fun ForumContent(
     val unlikeDialogState = rememberDialogState()
 
     val recordBrowsing by context.dataStore.collectPreferenceAsState(RecordBrowsingHistoryKey, true)
-    LaunchedEffect(forumInfo, recordBrowsing) {
+    LaunchedEffect(forumInfo, recordBrowsing, account?.uid) {
         if (recordBrowsing && forumInfo != null) {
             val (forum) = forumInfo
             HistoryUtil.saveHistory(
@@ -416,7 +416,7 @@ internal fun ForumContent(
                     data = forum.name,
                     extras = Json.encodeToString(ForumHistoryExtra(forum.id))
                 ),
-                true
+                account = HistoryUtil.owner(account?.uid),
             )
         }
     }

@@ -7,6 +7,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalBlockRulesTest {
+    @org.junit.Test fun previewUsesRealForumSuffixCaseAndPhysicalLines() {
+        org.junit.Assert.assertEquals(listOf(2, 4), LocalBlockRules.matchingLines(
+            BlockRuleTarget.FORUM, "foo\n^ABC吧$\n\nabc", "abc"))
+        org.junit.Assert.assertEquals(listOf(4), LocalBlockRules.matchingLines(
+            BlockRuleTarget.USER, "foo\n^ABC吧$\n\nabc", "abc"))
+    }
+
     @Test fun matchesSubstringsCaseInsensitivelyWithIndependentTargets() {
         val rules = LocalBlockRules.fromText(
             forum = "^摄影$\r\n\r\n(?:Pixel|安卓)",

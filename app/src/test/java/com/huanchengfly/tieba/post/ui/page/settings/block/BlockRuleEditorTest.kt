@@ -10,7 +10,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -54,7 +54,7 @@ class BlockRuleEditorTest {
             }
         }
         val save = compose.onNodeWithText("保存规则")
-        val field = compose.onNode(hasSetTextAction())
+        val field = compose.onNodeWithTag("rule-editor")
         save.assertIsNotEnabled()
         field.performTextReplacement("加群|代练\n免费领.*奖励")
         awaitEnabledSave()
@@ -91,7 +91,7 @@ class BlockRuleEditorTest {
             }
         }
         val save = compose.onNodeWithText("保存规则")
-        val field = compose.onNode(hasSetTextAction())
+        val field = compose.onNodeWithTag("rule-editor")
         field.performTextReplacement("^(游戏|动漫)$")
         awaitEnabledSave()
         save.performClick()

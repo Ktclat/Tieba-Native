@@ -604,6 +604,25 @@ fun ThreadPage(
     }
     val coroutineScope = rememberCoroutineScope()
     var savingOffline by remember(threadId) { mutableStateOf(false) }
+    val historyOwner = HistoryUtil.owner(currentAccount?.uid)
+    val recordBrowsing by context.dataStore.collectPreferenceAsState(RecordBrowsingHistoryKey, true)
+    var previous by remember(threadId, currentAccount?.uid, recordBrowsing) {
+        mutableStateOf<com.huanchengfly.tieba.post.ui.page.threadstore.FavoriteReadingPosition?>(null)
+    }
+    var historyReady by remember(threadId, currentAccount?.uid, recordBrowsing) { mutableStateOf(false) }
+    LaunchedEffect(threadId, currentAccount?.uid, recordBrowsing) {
+        if (recordBrowsing) {
+            try {
+                val last = HistoryUtil.latestThreadVisit(threadId.toString(), historyOwner)
+                previous = com.huanchengfly.tieba.post.ui.page.threadstore.FavoriteReadingPosition.fromHistory(last?.extras)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                previous = null
+            }
+        }
+        historyReady = true
+    }
     var findOpen by rememberSaveable(threadId) { mutableStateOf(false) }
     if (findOpen) {
         val entries = remember(firstPost, firstPostContentRenders, threadTitle, visibleFloors, visibleLatest, rules, curForumId) {
@@ -625,7 +644,25 @@ fun ThreadPage(
                 }
             }.distinctBy { it.postId to it.nestedId }
         }
-        ThreadFindDialog(entries, onDismiss = { findOpen = false }) { result ->
+        ThreadFindDialog(entries,
+            resumeFloor = previous?.floor?.toInt(),
+            onResume = {
+                findOpen = false
+                previous?.let { last ->
+                    val target = nextReadingEntry(entries, last.postId, last.floor)
+                    val index = target?.let {
+                        threadTabAnchorIndex(it.postId, firstFloor?.postId, visibleFloors.map { row -> row.post.get { id } },
+                            visibleLatest.map { row -> row.post.get { id } }, curSortType == ThreadSortType.SORT_TYPE_DESC, it.latest)
+                    }
+                    if (index != null) coroutineScope.launch { lazyListState.scrollToDiscussionItem(index) }
+                    else {
+                        waitLoadSuccessAndScrollToFirstReply = true
+                        viewModel.send(ThreadUiIntent.Load(threadId, page = 0, postId = last.postId,
+                            forumId = forumId, seeLz = isSeeLz, sortType = curSortType, from = ThreadPageFrom.FROM_HISTORY))
+                    }
+                }
+            },
+            onDismiss = { findOpen = false }) { result ->
             findOpen = false
             if (result.nestedId != null && curForumId != null) {
                 navigator.navigate(SubPostsPageDestination(
@@ -792,8 +829,7 @@ fun ThreadPage(
         }
     }
 
-    val recordBrowsing by context.dataStore.collectPreferenceAsState(RecordBrowsingHistoryKey, true)
-    if (recordBrowsing && threadTitle.isNotBlank()) {
+    if (recordBrowsing && historyReady && threadTitle.isNotBlank()) {
         TrackThreadReadingPosition(threadId, lazyListState, firstFloor, onlyAuthor = isSeeLz) { position ->
             HistoryUtil.saveHistory(
                 History(
@@ -809,6 +845,7 @@ fun ThreadPage(
                     avatar = StringUtil.getAvatarUrl(author?.get { commentAvatarPortrait }),
                     username = author?.get { commentDisplayName(context) },
                 ),
+                account = historyOwner,
             )
         }
     }
@@ -1041,24 +1078,31 @@ fun ThreadPage(
             MyScaffold(
                 snackbarHostState = snackbarHostState,
                 topBar = {
-                    ThreadTopBar(
-                        forum = forum,
-                        onBack = ::leaveThread,
-                        actions = {
-                            ThreadTabsButton(navigator, threadId, currentTab = {
-                                if (recordTabPosition) currentTab.withReadingPosition(lazyListState, firstFloor) else currentTab
-                            })
-                        },
-                        onMore = if (isEmpty) null else ({ menuOpen = true }),
-                        onForumClick = {
-                            val forumName = forum?.get { name }
-                            if (forumName != null) navigator.navigate(
-                                ForumPageDestination(
-                                    forumName
+                    Column {
+                        ThreadTopBar(
+                            forum = forum,
+                            onBack = ::leaveThread,
+                            actions = {
+                                ThreadTabsButton(navigator, threadId, currentTab = {
+                                    if (recordTabPosition) currentTab.withReadingPosition(lazyListState, firstFloor) else currentTab
+                                })
+                            },
+                            onMore = if (isEmpty) null else ({ menuOpen = true }),
+                            onForumClick = {
+                                val forumName = forum?.get { name }
+                                if (forumName != null) navigator.navigate(
+                                    ForumPageDestination(
+                                        forumName
+                                    )
                                 )
-                            )
-                        }
-                    )
+                            }
+                        )
+                        val count = thread?.get { replyNum }?.toInt() ?: 0
+                        if (count > 1) androidx.compose.material3.LinearProgressIndicator(
+                            progress = { ((lazyListState.lastVisibleFloor(firstFloor)?.floor ?: 1).toFloat() / count).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().height(2.dp),
+                        )
+                    }
                 },
                 bottomBar = {
                     replyTarget?.let { target ->
@@ -1130,7 +1174,8 @@ fun ThreadPage(
                                                             val body = reply.subPostContent.visibleReplyBody()
                                                             val user = reply.author?.get()
                                                             if (reply.blocked || rules.blocksNestedReply(user) { body }) null
-                                                            else OfflineReply(user?.commentDisplayName(context).orEmpty(), reply.subPostContent.text)
+                                                            else OfflineReply(user?.commentDisplayName(context).orEmpty(), reply.subPostContent.text,
+                                                                reply.renders.toOfflineBody().mapNotNull { it.image })
                                                         },
                                                     ))
                                                 }

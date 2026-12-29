@@ -35,7 +35,8 @@ import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 @Destination
 @Composable
 fun HabitSettingsPage(
-    navigator: DestinationsNavigator
+    navigator: DestinationsNavigator,
+    highlight: Int = -1,
 ) {
     val context = LocalContext.current
     MyScaffold(
@@ -55,6 +56,7 @@ fun HabitSettingsPage(
         },
     ) { paddingValues ->
         PrefsScreen(
+            highlight = highlight,
             dataStore = LocalContext.current.dataStore,
             dividerThickness = 0.dp,
             modifier = Modifier

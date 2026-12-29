@@ -22,6 +22,8 @@ class FavoriteHistoryTest {
     @get:Rule val appContext = AppContextRule()
     @Test fun findOldFavoriteAcrossFullHistoryAndWaitForLatestQueuedWrite() = runBlocking {
         LitePal.initialize(ApplicationProvider.getApplicationContext())
+        LitePal.deleteAll(com.huanchengfly.tieba.post.models.database.Account::class.java)
+        com.huanchengfly.tieba.post.utils.AccountUtil.init(ApplicationProvider.getApplicationContext<Application>())
         HistoryUtil.deleteAll()
         val ids = (1..520).map(Int::toString)
         val visits = ids.map { History(data = it, timestamp = it.toLong(),

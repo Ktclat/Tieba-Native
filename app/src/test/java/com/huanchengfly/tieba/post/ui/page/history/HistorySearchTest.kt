@@ -36,7 +36,24 @@ class HistorySearchTest {
     @Before
     fun initializeHistory() {
         LitePal.initialize(ApplicationProvider.getApplicationContext())
+        LitePal.deleteAll(com.huanchengfly.tieba.post.models.database.Account::class.java)
+        com.huanchengfly.tieba.post.utils.AccountUtil.init(ApplicationProvider.getApplicationContext<Application>())
         HistoryUtil.deleteAll()
+    }
+
+    @Test fun ownershipAppliesToSearchProgressExportAndClear() = runBlocking {
+        val other = HistoryUtil.owner("999")
+        val row = History(title = "other", data = "77", type = thread, ownerKey = other)
+        row.saveThrows()
+        HistoryUtil.saveHistory(History(title = "my visit", data = "77", type = thread), async = false)
+        assertEquals(listOf("my visit"), HistoryUtil.search(thread, "", null).rows.map { it.title })
+        assertEquals(listOf("other"), HistoryUtil.exportVisits(other).map { it.title })
+        assertEquals(listOf("my visit"), HistoryUtil.exportVisits().map { it.title })
+        HistoryUtil.deleteAll()
+        assertNull(HistoryUtil.latestThreadVisit("77"))
+        assertEquals(1, HistoryUtil.exportVisits(other).size)
+        row.delete()
+        Unit
     }
 
     private fun seedThreads(count: Int) {

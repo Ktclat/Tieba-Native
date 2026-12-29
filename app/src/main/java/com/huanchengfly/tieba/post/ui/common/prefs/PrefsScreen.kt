@@ -36,6 +36,7 @@ fun PrefsScreen(
     modifier: Modifier = Modifier,
     dividerThickness: Dp = 0.dp,
     dividerIndent: Dp = 0.dp,
+    highlight: Int = -1,
     content: PrefsScope.() -> Unit
 ) {
     val prefsScope = PrefsScopeImpl().apply(content)
@@ -43,6 +44,7 @@ fun PrefsScreen(
     CompositionLocalProvider(LocalPrefsDataStore provides dataStore) {
         Container {
             LazyColumn(
+                state = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = highlight.coerceAtLeast(0)),
                 modifier = modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -65,7 +67,7 @@ fun PrefsScreen(
                                 val bottom = if (last) outer else inner
                                 RoundedCornerShape(top, top, bottom, bottom)
                             },
-                            color = Material3Theme.colorScheme.surfaceContainerLow,
+                            color = if (index == highlight) Material3Theme.colorScheme.secondaryContainer else Material3Theme.colorScheme.surfaceContainerLow,
                             tonalElevation = 0.dp,
                         ) {
                             Column {
