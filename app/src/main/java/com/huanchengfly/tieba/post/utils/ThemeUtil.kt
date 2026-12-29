@@ -81,9 +81,6 @@ object ThemeUtil {
     const val THEME_RED = "red"
     const val THEME_GREEN = "forest"
     const val THEME_AMBER = "amber"
-    const val THEME_EXPRESSIVE_OCEAN = "expressive_ocean"
-    const val THEME_EXPRESSIVE_CORAL = "expressive_coral"
-    const val THEME_EXPRESSIVE_MOSS = "expressive_moss"
     const val THEME_BLUE_DARK = "blue_dark"
     const val THEME_GREY_DARK = "grey_dark"
     const val THEME_AMOLED_DARK = "amoled_dark"
@@ -179,10 +176,10 @@ object ThemeUtil {
 
     fun paletteForTheme(theme: String, selected: String?, previousDay: String?): String {
         if (isTranslucentTheme(theme)) return theme
-        if (selected != null) return selected
+        if (selected != null) return supportedTheme(selected)
         if (isNightMode(theme) && previousDay != null && !isNightMode(previousDay) &&
-            !isTranslucentTheme(previousDay) && previousDay != THEME_DEFAULT) return previousDay
-        return theme
+            !isTranslucentTheme(previousDay) && previousDay != THEME_DEFAULT) return supportedTheme(previousDay)
+        return supportedTheme(theme)
     }
 
     fun isUsingDynamicTheme(): Boolean {
@@ -460,9 +457,11 @@ object ThemeUtil {
     }
 
     @JvmStatic
-    fun getRawTheme(): String {
-        val theme = themeState.value
-        return when (theme.lowercase(Locale.getDefault())) {
+    fun getRawTheme(): String = supportedTheme(themeState.value)
+
+    private fun supportedTheme(name: String): String {
+        val theme = name.lowercase(Locale.ROOT)
+        return when (theme) {
             THEME_TRANSLUCENT,
             THEME_TRANSLUCENT_LIGHT,
             THEME_TRANSLUCENT_DARK,
@@ -472,16 +471,13 @@ object ThemeUtil {
             THEME_BLUE,
             THEME_GREEN,
             THEME_AMBER,
-            THEME_EXPRESSIVE_OCEAN,
-            THEME_EXPRESSIVE_CORAL,
-            THEME_EXPRESSIVE_MOSS,
             THEME_PURPLE,
             THEME_PINK,
             THEME_RED,
             THEME_BLUE_DARK,
             THEME_GREY_DARK,
             THEME_AMOLED_DARK,
-            -> theme.lowercase(Locale.getDefault())
+            -> theme
 
             else -> THEME_DEFAULT
         }

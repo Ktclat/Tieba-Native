@@ -72,19 +72,17 @@ class ExpressiveThemeTest {
         }
     }
 
-    @Test fun newExpressivePresetsKeepClassicAndHaveReadableLightAndDarkRoles() {
+    @Test fun retiredPalettesFallBackToClassicForSavedAndRestoredThemes() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val classic = appColorScheme(context, ThemeUtil.THEME_DEFAULT, dark = false, dynamic = false, customSeed = null)
         assertEquals(expressiveLightColorScheme().primary, classic.primary)
         assertEquals(expressiveLightColorScheme().surface, classic.surface)
-        val presets = listOf(ThemeUtil.THEME_EXPRESSIVE_OCEAN, ThemeUtil.THEME_EXPRESSIVE_CORAL, ThemeUtil.THEME_EXPRESSIVE_MOSS)
-        for (dark in listOf(false, true)) {
-            val colors = presets.map { appColorScheme(context, it, dark, false, null) }
-            assertEquals(presets.size, colors.map { it.primary }.distinct().size)
-            for (scheme in colors) {
-                assertTrue(ColorUtils.calculateContrast(scheme.onPrimary.toArgb(), scheme.primary.toArgb()) >= 4.5)
-                assertTrue(ColorUtils.calculateContrast(scheme.onSurface.toArgb(), scheme.surface.toArgb()) >= 4.5)
-            }
+        for (old in listOf("expressive_ocean", "expressive_coral", "expressive_moss")) {
+            assertEquals(ThemeUtil.THEME_DEFAULT, ThemeUtil.paletteForTheme(old, null, null))
+            assertEquals(ThemeUtil.THEME_DEFAULT, ThemeUtil.paletteForTheme(old, old, null))
+            assertEquals(ThemeUtil.THEME_DEFAULT, ThemeUtil.paletteForTheme(ThemeUtil.THEME_GREY_DARK, null, old))
+            assertEquals(ThemeUtil.THEME_CUSTOM, ThemeUtil.paletteForTheme(old, ThemeUtil.THEME_CUSTOM, null))
+            assertEquals(ThemeUtil.THEME_TRANSLUCENT, ThemeUtil.paletteForTheme(ThemeUtil.THEME_TRANSLUCENT, old, null))
         }
     }
 

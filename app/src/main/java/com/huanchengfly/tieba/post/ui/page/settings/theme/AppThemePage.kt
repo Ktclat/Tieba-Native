@@ -148,15 +148,6 @@ fun AppThemePage(navigator: DestinationsNavigator) {
                 )
             }
             item {
-                PaletteChoices(
-                    title = stringResource(R.string.theme_md3e_palettes),
-                    options = expressivePaletteOptions,
-                    selection = selectedPalette.takeUnless { dynamic || translucent },
-                    dark = dark,
-                    onSelect = { palette -> scope.launch { ThemeUtil.selectPalette(palette) } },
-                )
-            }
-            item {
                 ThemeOption(
                     name = stringResource(R.string.theme_custom_color),
                     selected = !dynamic && !translucent && selectedPalette == ThemeUtil.THEME_CUSTOM,
@@ -195,12 +186,6 @@ private val paletteOptions = listOf(
     ThemeUtil.THEME_RED to R.string.theme_red,
     ThemeUtil.THEME_PURPLE to R.string.theme_purple,
     ThemeUtil.THEME_BLACK to R.string.theme_graphite,
-)
-
-private val expressivePaletteOptions = listOf(
-    ThemeUtil.THEME_EXPRESSIVE_OCEAN to R.string.theme_md3e_ocean,
-    ThemeUtil.THEME_EXPRESSIVE_CORAL to R.string.theme_md3e_coral,
-    ThemeUtil.THEME_EXPRESSIVE_MOSS to R.string.theme_md3e_moss,
 )
 
 @OptIn(ExperimentalLayoutApi::class)
