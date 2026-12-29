@@ -14,7 +14,7 @@ Tieba Native 是基于 [HuanCheng65 / TiebaLite](https://github.com/HuanCheng65/
 
 上游原作者为 HuanCheng65，感谢 TiebaLite 的贡献者。原项目说明见 [UPSTREAM_README.md](UPSTREAM_README.md)。本项目依照 [GNU GPL 第 3 版（GPL-3.0）](LICENSE) 发布。
 
-本仓库的贡献与维护流程禁止使用 Claude 及相关服务。适用范围和数据使用声明见[补充规则](CONTRIBUTING.md)。
+本仓库的贡献与维护流程禁止使用 Claude 及相关服务。适用范围和数据使用声明见[独立声明](CONTRIBUTION_POLICY.md)。
 
 ## 免责声明
 
