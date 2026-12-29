@@ -83,7 +83,10 @@ class PixelSearchNavigationTest {
     private val back get() = context.getString(R.string.button_back)
 
     private fun await(matcher: SemanticsMatcher) {
-        compose.waitUntil(15_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+        // Deep links can temporarily leave no Compose root while activities switch.
+        compose.waitUntil(15_000) {
+            compose.onAllNodes(matcher).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+        }
     }
 
     private fun click(matcher: SemanticsMatcher) {
