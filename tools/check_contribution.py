@@ -18,6 +18,8 @@ def check(pr, commits, files):
         return "无法检查全部变更，请拆分拉取请求"
     if SERVICE.search(pr["user"]["login"]):
         return "请复核提交账号"
+    if not commits or commits[-1]["sha"] != pr["head"]["sha"]:
+        return "提交已更新，请等待新检查"
     for entry in commits:
         commit = entry["commit"]
         identities = [(entry.get(role) or {}).get("login", "") for role in ("author", "committer")]
