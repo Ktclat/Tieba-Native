@@ -104,6 +104,30 @@ interface OfficialTiebaApi {
     ): Deferred<ApiResult<ThreadContentBean>>
 
     @Headers("${Header.FORCE_LOGIN}: ${Header.FORCE_LOGIN_TRUE}")
+    @POST("/c/c/excellent/submitCancelDislike")
+    @FormUrlEncoded
+    fun unblockForum(@Field("forum_id") forumId: Long, @Field("cuid") cuid: String = "-"): Flow<CloudResult>
+
+    @Headers("${Header.FORCE_LOGIN}: ${Header.FORCE_LOGIN_TRUE}")
+    @POST("/c/c/thread/setPrivacy")
+    @FormUrlEncoded
+    fun threadPrivacy(
+        @Field("forum_id") forumId: Long,
+        @Field("thread_id") threadId: Long,
+        @Field("post_id") postId: Long,
+        @Field("is_hide") hide: Int,
+    ): Flow<CloudResult>
+
+    @Headers("${Header.FORCE_LOGIN}: ${Header.FORCE_LOGIN_TRUE}")
+    @POST("/c/c/excellent/submitDislike")
+    @FormUrlEncoded
+    fun blockForum(
+        @Field("dislike") dislike: String,
+        @Field("dislike_from") from: String = "homepage",
+        @Field("stoken") stoken: String? = AccountUtil.getSToken(),
+    ): Flow<CloudResult>
+
+    @Headers("${Header.FORCE_LOGIN}: ${Header.FORCE_LOGIN_TRUE}")
     @POST("/c/c/excellent/submitDislike")
     @FormUrlEncoded
     fun submitDislike(
@@ -539,3 +563,9 @@ interface OfficialTiebaApi {
         @Field("rn") rn: Int = 20
     ): Call<SubFloorListBean>
 }
+
+
+data class CloudResult(
+    @com.google.gson.annotations.SerializedName("error_code", alternate = ["errno", "no"])
+    val errorCode: Int? = null,
+)

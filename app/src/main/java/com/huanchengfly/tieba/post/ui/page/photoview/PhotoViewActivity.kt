@@ -68,8 +68,9 @@ private fun ViewPhoto(
         modifier = modifier,
         contentAlignment = Alignment.Center
     ) {
-        val state = rememberAsyncImageState()
-        val progress by remember {
+        var attempt by remember(imageUri) { androidx.compose.runtime.mutableIntStateOf(0) }
+        val state = androidx.compose.runtime.key(imageUri, attempt) { rememberAsyncImageState() }
+        val progress by remember(state) {
             derivedStateOf {
                 state.progress?.let { transfer ->
                     if (transfer.totalLength > 0) (transfer.completedLength.toFloat() / transfer.totalLength).coerceIn(0f, 1f)
@@ -77,7 +78,7 @@ private fun ViewPhoto(
                 }
             }
         }
-        val showProgress by remember {
+        val showProgress by remember(state) {
             derivedStateOf {
                 state.loadState is LoadState.Started
             }
@@ -89,6 +90,9 @@ private fun ViewPhoto(
             onTap = onTap,
             imageState = state,
         )
+        if (state.loadState is LoadState.Error) {
+            androidx.compose.material3.FilledTonalButton(onClick = { attempt++ }) { Text("重新加载原图") }
+        }
         if (showProgress) {
             Surface(
                 shape = MaterialTheme.shapes.extraLarge,
@@ -116,6 +120,7 @@ internal fun PhotoActionBar(
     saveEnabled: Boolean,
     onShare: (String) -> Unit,
     onSave: (String) -> Unit,
+    onDetails: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     // A dark media overlay stays legible on both letterboxing and a full-bleed photo.
@@ -131,7 +136,11 @@ internal fun PhotoActionBar(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (total > 1) {
+            if (onDetails != null) {
+                androidx.compose.material3.TextButton(onClick = onDetails) {
+                    Text(if (total > 1) "${item.overallIndex} / $total" else "详情", color = Color.White)
+                }
+            } else if (total > 1) {
                 Text(
                     text = "${item.overallIndex} / $total",
                     modifier = Modifier.padding(start = 12.dp, end = 8.dp),
@@ -170,8 +179,59 @@ class PhotoViewActivity : BaseComposeActivityWithParcelable<PhotoViewData>() {
         val state by viewModel.uiState.collectAsState()
         val items = state.data
         val scope = rememberCoroutineScope()
+        var details by remember { mutableStateOf<PhotoViewItem?>(null) }
+        var batch by remember { mutableStateOf<List<String>>(emptyList()) }
+        var completed by remember { mutableStateOf(0) }
         var sharing by remember { mutableStateOf(false) }
         var saving by remember { mutableStateOf(false) }
+
+        details?.let { selected ->
+            val urls = remember(items) { batchPhotoUrls(items) }
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { details = null },
+                title = { Text("图片详情") },
+                text = {
+                    val info = listOfNotNull(
+                        "第 ${selected.overallIndex} 张 · 已加载 ${items.size} 张",
+                        selected.picId.takeIf { it.isNotBlank() }?.let { "图片 ID  $it" },
+                        selected.postId?.takeIf { it > 0 }?.let { "来源帖子  $it" },
+                        if (urls.size > 1) "批量保存将下载已加载的原图，重复地址只保存一次。" else null,
+                    )
+                    Text(info.joinToString("\n"))
+                },
+                confirmButton = {
+                    if (urls.size > 1) androidx.compose.material3.TextButton(
+                        enabled = !saving,
+                        onClick = { details = null; batch = urls }
+                    ) { Text("保存 ${urls.size} 张原图") }
+                },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = { details = null }) { Text("关闭") } },
+            )
+        }
+        if (batch.isNotEmpty()) {
+            LaunchedEffect(batch) {
+                var saved = 0
+                completed = 0
+                try {
+                    for (url in batch) {
+                        try {
+                            if (ImageUtil.savePhoto(this@PhotoViewActivity, url) == null) break
+                            saved++
+                        } catch (e: CancellationException) { throw e }
+                        catch (_: java.io.IOException) { /* Continue with the remaining pictures. */ }
+                        completed++
+                    }
+                    android.widget.Toast.makeText(this@PhotoViewActivity, "已保存 $saved / ${batch.size} 张", android.widget.Toast.LENGTH_SHORT).show()
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { toastShort(R.string.toast_photo_save_failed) }
+                finally { batch = emptyList() }
+            }
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { batch = emptyList() },
+                title = { Text("保存原图  $completed / ${batch.size}") },
+                confirmButton = { androidx.compose.material3.TextButton(onClick = { batch = emptyList() }) { Text("停止") } },
+            )
+        }
 
         Surface(modifier = Modifier.fillMaxSize(), color = Color.Black) {
             if (items.isEmpty()) return@Surface
@@ -210,6 +270,7 @@ class PhotoViewActivity : BaseComposeActivityWithParcelable<PhotoViewData>() {
                         total = state.totalAmount,
                         shareEnabled = !sharing && !pager.isScrollInProgress,
                         saveEnabled = !saving && !pager.isScrollInProgress,
+                        onDetails = { details = item },
                         onShare = { url ->
                             if (!sharing) {
                                 sharing = true

@@ -54,4 +54,16 @@ class ForumFeedMediaTest {
     @Test fun rendersVideoWithoutThumbnailDimensions() {
         show(ThreadInfo(title = "视频帖", videoInfo = VideoInfo(videoUrl = "https://example.invalid/video.mp4")))
     }
+
+    @Test fun skipsBlankImagesAndShowsPublicLastReply() {
+        show(ThreadInfo(title = "末条回复", media = listOf(com.huanchengfly.tieba.post.api.models.protos.Media()),
+            lastReplyer = com.huanchengfly.tieba.post.api.models.protos.User(nameShow = "小明")))
+        compose.onNodeWithText("最后回复  小明").assertIsDisplayed()
+    }
+
+    @Test fun neverShowsMaskedLastReply() {
+        show(ThreadInfo(title = "匿名回复",
+            lastReplyer = com.huanchengfly.tieba.post.api.models.protos.User(nameShow = "小明", is_mask = 1)))
+        compose.onNodeWithText("小明", substring = true).assertDoesNotExist()
+    }
 }

@@ -214,3 +214,5 @@ data class PhotoViewItem(
     val postId: Long? = null,
     val pageKey: Int = overallIndex,
 )
+internal fun batchPhotoUrls(items: List<PhotoViewItem>) =
+    items.map { it.originUrl }.filter { it.isNotBlank() }.distinct()

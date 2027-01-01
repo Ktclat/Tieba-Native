@@ -59,6 +59,9 @@ internal fun Map<Long, User>.resolveAuthor(embedded: User?, authorId: Long): Use
     val id = embedded?.id?.takeIf { it > 0 } ?: authorId
     if (id <= 0) return embedded
     val profile = this[id]
+    if (profile != null && (profile.userhide != 0 || profile.is_mask != 0)) {
+        return User(id = id, userhide = profile.userhide, is_mask = profile.is_mask)
+    }
     if (embedded == null) return profile ?: User(id = id)
     if (profile == null && id == embedded.id) return embedded
     return embedded.copy(

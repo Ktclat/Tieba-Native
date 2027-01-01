@@ -54,7 +54,11 @@ fun getPhotoViewData(
     threadId: Long?,
     index: Int
 ): PhotoViewData {
-    val pictures = medias.mapIndexed { mediaIndex, media ->
+    return feedPhotoData(feedPictures(medias), forumId, forumName, threadId, index)
+}
+
+internal fun feedPictures(medias: List<Media>) =
+    medias.mapIndexed { mediaIndex, media ->
         val fullSizeUrl = media.originPic.ifBlank {
             media.bigPic.ifBlank { media.dynamicPic.ifBlank { media.srcPic } }
         }
@@ -68,6 +72,10 @@ fun getPhotoViewData(
             postId = media.postId,
         )
     }.toImmutableList()
+
+internal fun feedPhotoData(
+    pictures: List<PicItem>, forumId: Long, forumName: String, threadId: Long?, index: Int
+): PhotoViewData {
     val selected = pictures[index]
     return PhotoViewData(
         data = threadId?.let { id ->
@@ -75,7 +83,7 @@ fun getPhotoViewData(
                 forumId = forumId,
                 forumName = forumName,
                 threadId = id,
-                postId = medias[index].postId,
+                postId = selected.postId ?: 0L,
                 seeLz = false,
                 objType = "index",
                 picId = selected.picId,

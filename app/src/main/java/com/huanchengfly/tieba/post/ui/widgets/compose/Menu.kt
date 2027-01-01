@@ -105,6 +105,7 @@ fun LongClickMenu(
     enabled: Boolean = true,
     menuState: MenuState = rememberMenuState(),
     onClick: (() -> Unit)? = null,
+    onDoubleClick: (() -> Unit)? = null,
     shape: Shape = RoundedCornerShape(0.dp),
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     indication: Indication? = LocalIndication.current,
@@ -117,6 +118,7 @@ fun LongClickMenu(
             indication = indication,
             enabled = enabled,
             onLongClick = { menuState.show() },
+            onDoubleClick = onDoubleClick,
             onClick = { onClick?.invoke() },
         ),
     ) {

@@ -146,6 +146,8 @@ fun HabitSettingsPage(
                     entries = mapOf(
                         "0" to stringResource(id = R.string.title_sort_by_reply),
                         "1" to stringResource(id = R.string.title_sort_by_send),
+                        "2" to stringResource(R.string.forum_sort_follow),
+                        "3" to stringResource(R.string.forum_sort_hot),
                     ),
                     useSelectedAsSummary = true,
                     defaultValue = "0",
@@ -333,6 +335,22 @@ fun HabitSettingsPage(
                     },
                     enabled = isPhotoPickerAvailable()
                 )
+            }
+            prefsItem {
+                SwitchPref(key = "dimVisited", title = stringResource(R.string.dim_visited),
+                    summary = { "保留浏览记录时生效" }, defaultChecked = false)
+            }
+            prefsItem {
+                SwitchPref(key = "preferFresh", title = stringResource(R.string.prefer_fresh),
+                    summary = { "刷新时将已读且没有新回复的帖子放到后面" }, defaultChecked = false)
+            }
+            prefsItem {
+                SwitchPref(key = "foldReplies", title = stringResource(R.string.fold_replies),
+                    summary = { "折叠重复文字以及超过 500 字的评论，可单独展开" }, defaultChecked = false)
+            }
+            prefsItem {
+                SwitchPref(key = "doubleTapLike", title = stringResource(R.string.double_tap_like),
+                    summary = { "双击评论正文点赞，单击仍可回复" }, defaultChecked = false)
             }
         }
     }

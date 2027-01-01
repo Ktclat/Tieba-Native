@@ -73,7 +73,7 @@ internal object LocalBackup {
     private val optionNames = listOf(
         "follow_system_night", "useDynamicColorTheme", "hideMedia", "hideBlockedContent",
         "hideForumIntroAndStat", "homePageShowHistoryForum", "loadPictureWhenScroll", HIDE_THREAD_TOP_ACTION,
-        HideNavigationOnScrollKey.name, RecordBrowsingHistoryKey.name,
+        HideNavigationOnScrollKey.name, RecordBrowsingHistoryKey.name, "dimVisited", "preferFresh", "foldReplies", "doubleTapLike",
     )
     private val fontKey = floatPreferencesKey("fontScale")
 

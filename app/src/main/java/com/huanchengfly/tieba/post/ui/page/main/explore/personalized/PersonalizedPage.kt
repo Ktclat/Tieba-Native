@@ -56,6 +56,7 @@ import com.huanchengfly.tieba.post.arch.ImmutableHolder
 import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.ui.models.ThreadItemData
+import com.huanchengfly.tieba.post.ui.models.feedId
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
@@ -253,6 +254,7 @@ private fun FeedList(
     val hiddenIds = hiddenThreadIdsProvider()
     val hiddenThreadIds = remember(hiddenIds) { hiddenIds.toHashSet() }
 
+    val visits = com.huanchengfly.tieba.post.ui.models.feedVisits(data)
     MyLazyColumn(
         contentPadding = PaddingValues(bottom = LocalFloatingFeedClearance.current),
         state = state,
@@ -289,6 +291,7 @@ private fun FeedList(
                                 .padding(vertical = 8.dp, horizontal = 16.dp)
                         ) {
                             FeedCard(
+                                reading = visits[item.get { feedId }],
                                 item = item,
                                 onClick = onItemClick,
                                 onClickReply = onItemReplyClick,

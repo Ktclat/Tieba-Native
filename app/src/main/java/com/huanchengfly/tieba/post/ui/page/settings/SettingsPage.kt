@@ -25,6 +25,8 @@ import com.huanchengfly.tieba.post.ui.common.prefs.PrefsScreen
 import com.huanchengfly.tieba.post.ui.common.prefs.widgets.TextPref
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
+import com.huanchengfly.tieba.post.ui.page.destinations.CloudForumSettingsPageDestination
+import com.huanchengfly.tieba.post.ui.page.destinations.CrashReportsPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.LocalBackupPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.AccountManagePageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.BlockSettingsPageDestination
@@ -158,6 +160,14 @@ fun SettingsPage(navigator: DestinationsNavigator) {
                             onClick = { navigator.navigate(BlockSettingsPageDestination) },
                         )
                     }
+                    prefsItem {
+                        TextPref(
+                            title = stringResource(R.string.cloud_forums),
+                            leadingIcon = { LeadingIcon { AvatarIcon(ImageVector.vectorResource(R.drawable.ms_cloud_off), Sizes.Small, null) } },
+                            darkenOnDisable = false,
+                            onClick = { navigator.navigate(CloudForumSettingsPageDestination) },
+                        )
+                    }
                 }
 
                 prefsGroup(header = { GroupHeader(stringResource(R.string.settings_section_appearance)) }) {
@@ -246,6 +256,14 @@ fun SettingsPage(navigator: DestinationsNavigator) {
                             },
                             darkenOnDisable = false,
                             onClick = { navigator.navigate(MoreSettingsPageDestination()) },
+                        )
+                    }
+                    prefsItem {
+                        TextPref(
+                            title = stringResource(R.string.crash_reports),
+                            leadingIcon = { LeadingIcon { AvatarIcon(ImageVector.vectorResource(R.drawable.ms_bug_report), Sizes.Small, null) } },
+                            darkenOnDisable = false,
+                            onClick = { navigator.navigate(CrashReportsPageDestination) },
                         )
                     }
                 }

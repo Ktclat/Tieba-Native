@@ -54,6 +54,7 @@ import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.ui.common.windowsizeclass.WindowWidthSizeClass
 import com.huanchengfly.tieba.post.ui.models.ThreadItemData
+import com.huanchengfly.tieba.post.ui.models.feedId
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumRuleDetailPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ThreadPageDestination
@@ -154,6 +155,7 @@ private fun ThreadList(
         WindowWidthSizeClass.Expanded -> 0.5f
         else -> 1f
     }
+    val visits = com.huanchengfly.tieba.post.ui.models.feedVisits(items)
     MyLazyColumn(
         state = state,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -214,6 +216,7 @@ private fun ThreadList(
                             Spacer(modifier = Modifier.height(8.dp))
                         }
                         FeedCard(
+                            reading = visits[holder.get { feedId }],
                             item = holder,
                             onClick = onItemClicked,
                             onClickReply = onItemReplyClicked,

@@ -29,6 +29,9 @@ import retrofit2.http.Header
 import retrofit2.http.POST
 
 interface OfficialProtobufTiebaApi {
+    @POST("/c/u/user/getDislikeList?cmd=309692")
+    fun cloudForums(@Body body: MyMultipartBody): Flow<com.huanchengfly.tieba.post.api.models.protos.CloudForumResponse>
+
     @POST("/c/u/feed/agreeme?cmd=309593&format=protobuf")
     fun agreeInboxFlow(@Body body: MyMultipartBody): Flow<AgreeInboxResponse>
 

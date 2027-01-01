@@ -37,7 +37,6 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.TitleCentredToolbar
 import com.huanchengfly.tieba.post.utils.ImageCacheUtil
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
-import kotlin.concurrent.thread
 import kotlinx.coroutines.launch
 
 @Destination
@@ -65,11 +64,12 @@ fun MoreSettingsPage(
     ) { paddingValues ->
         val snackbarHostState = LocalSnackbarHostState.current
         val context = LocalContext.current
-        var cacheSize by remember { mutableStateOf("0.0B") }
-        LaunchedEffect(Unit) {
-            thread {
-                cacheSize = ImageCacheUtil.getCacheSize(context)
-            }
+        var cacheSize by remember { mutableStateOf("计算中…") }
+        var clearing by remember { mutableStateOf(false) }
+        LaunchedEffect(clearing) {
+            if (!clearing) cacheSize = try { ImageCacheUtil.getCacheSize(context) }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { "暂不可用" }
         }
         PrefsScreen(
             highlight = highlight,
@@ -131,13 +131,19 @@ fun MoreSettingsPage(
                             )
                         }
                     },
-                    enabled = true,
+                    enabled = !clearing,
                     title = stringResource(id = R.string.title_clear_picture_cache),
                     onClick = {
                         coroutineScope.launch {
-                            ImageCacheUtil.clearImageAllCache(context)
-                            cacheSize = "0.0B"
-                            snackbarHostState.showSnackbar(context.getString(R.string.toast_clear_picture_cache_success))
+                            if (clearing) return@launch
+                            clearing = true
+                            val message = try {
+                                ImageCacheUtil.clearImageAllCache(context)
+                                context.getString(R.string.toast_clear_picture_cache_success)
+                            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                            catch (_: Exception) { "部分缓存未能清除" }
+                            finally { clearing = false }
+                            snackbarHostState.showSnackbar(message)
                         }
                     },
                     summary = stringResource(id = R.string.tip_cache, cacheSize)

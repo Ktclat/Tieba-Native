@@ -22,6 +22,12 @@ private data class SettingLink(val label: Int, val keywords: String, val open: (
 
 // Precomputed pinyin keeps search offline and avoids a runtime dictionary.
 private fun settingsIndex(predictive: Boolean) = listOfNotNull(
+        SettingLink(R.string.fold_replies, "重复 长评论") { HabitSettingsPageDestination(17) },
+        SettingLink(R.string.double_tap_like, "手势 点赞") { HabitSettingsPageDestination(18) },
+        SettingLink(R.string.dim_visited, "已读 淡化") { HabitSettingsPageDestination(15) },
+        SettingLink(R.string.prefer_fresh, "未读 推荐去重") { HabitSettingsPageDestination(16) },
+        SettingLink(R.string.cloud_forums, "云端 推荐 屏蔽 yunduan") { CloudForumSettingsPageDestination },
+        SettingLink(R.string.crash_reports, "闪退 bengkuirizhi crash") { CrashReportsPageDestination },
         SettingLink(R.string.title_settings_custom, "gexinghua gxh") { CustomSettingsPageDestination() },
         SettingLink(R.string.title_custom_font_size, "zitidaxiao ztdx") { CustomSettingsPageDestination(0) },
         if (predictive) SettingLink(R.string.title_predictive_back, "yucexingfanhui ycxfh") { CustomSettingsPageDestination(1) } else null,

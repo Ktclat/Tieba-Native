@@ -40,6 +40,7 @@ internal fun CommentLongClickMenu(
     menuContent: @Composable ColumnScope.() -> Unit,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    onDoubleClick: (() -> Unit)? = null,
     indication: Indication? = LocalIndication.current,
     content: @Composable () -> Unit,
 ) {
@@ -48,6 +49,7 @@ internal fun CommentLongClickMenu(
         menuState = menuState,
         modifier = modifier,
         onClick = onClick,
+        onDoubleClick = onDoubleClick,
         indication = indication,
         menuContent = {
             menuContent()

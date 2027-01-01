@@ -2,6 +2,15 @@ package com.huanchengfly.tieba.post.ui.page.main.explore.personalized
 
 import androidx.compose.runtime.Stable
 import com.huanchengfly.tieba.post.App
+import com.huanchengfly.tieba.post.dataStore
+import com.huanchengfly.tieba.post.ui.models.feedId
+import com.huanchengfly.tieba.post.ui.models.prioritizeUnread
+import com.huanchengfly.tieba.post.utils.HistoryUtil
+import com.huanchengfly.tieba.post.utils.RecordBrowsingHistoryKey
+import com.huanchengfly.tieba.post.fromJson
+import com.huanchengfly.tieba.post.models.ThreadHistoryInfoBean
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import kotlinx.coroutines.flow.first
 import com.huanchengfly.tieba.post.api.TiebaApi
 import com.huanchengfly.tieba.post.api.models.AgreeBean
 import com.huanchengfly.tieba.post.api.models.CommonResponse
@@ -102,10 +111,22 @@ class PersonalizedViewModel @Inject constructor() :
             val body = response.data_ ?: return@map emptyList()
             val blockVideo = App.INSTANCE.appPreferences.blockVideo
             val metadata = body.thread_personalized.associateBy { it.tid }
-            body.thread_list.mapNotNull { thread ->
+            val items = body.thread_list.mapNotNull { thread ->
                 if (thread.ala_info != null || (blockVideo && thread.videoInfo != null)) return@mapNotNull null
                 ThreadItemData(thread = thread.wrapImmutable(), personalized = metadata[thread.id]?.wrapImmutable())
             }
+            val prefs = App.INSTANCE.dataStore.data.first()
+            if (prefs[RecordBrowsingHistoryKey] == false || prefs[booleanPreferencesKey("preferFresh")] != true) {
+                return@map items
+            }
+            // Sort only the incoming batch. A return from a thread must not move the list.
+            val visits = HistoryUtil.threadVisits(items.map { it.thread.get { feedId.toString() } })
+                .catch { if (it !is Exception) throw it else emit(emptyList()) }.first()
+            prioritizeUnread(items, visits.mapNotNull { row ->
+                val id = row.data.toLongOrNull() ?: return@mapNotNull null
+                try { row.extras?.fromJson<ThreadHistoryInfoBean?>()?.let { id to it } }
+                catch (_: com.google.gson.JsonParseException) { null }
+            }.toMap())
         }
 
         private fun produceRefreshPartialChange(): Flow<PersonalizedPartialChange.Refresh> =

@@ -30,6 +30,10 @@ internal data class DisplayPreferences(
     val hideBlockedContent: Boolean = false,
     val hideMedia: Boolean = false,
     val darkenImages: Boolean = true,
+    val dimVisited: Boolean = false,
+    val preferFresh: Boolean = false,
+    val foldReplies: Boolean = false,
+    val doubleTapLike: Boolean = false,
     val imageLoadType: Int = ImageUtil.SETTINGS_SMART_ORIGIN,
 )
 
@@ -63,6 +67,10 @@ internal fun rememberDisplayPreferences(): State<DisplayPreferences> {
                 hideBlockedContent = it[hideBlockedKey] ?: false,
                 hideMedia = it[hideMediaKey] ?: false,
                 darkenImages = it[darkenImagesKey] ?: true,
+                dimVisited = it[booleanPreferencesKey("dimVisited")] ?: false,
+                preferFresh = it[booleanPreferencesKey("preferFresh")] ?: false,
+                foldReplies = it[booleanPreferencesKey("foldReplies")] ?: false,
+                doubleTapLike = it[booleanPreferencesKey("doubleTapLike")] ?: false,
                 imageLoadType = it[imageLoadKey]?.toIntOrNull() ?: ImageUtil.SETTINGS_SMART_ORIGIN,
             )
         }.distinctUntilChanged()

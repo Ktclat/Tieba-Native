@@ -2,6 +2,10 @@ package com.huanchengfly.tieba.post.ui.page.main.notifications
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -116,7 +120,9 @@ internal fun ReceivedLikesPage(accountId: String) = key(accountId) {
                 val who = author?.nameShow.orEmpty().ifBlank { author?.name.orEmpty() }
                     .ifBlank { stringResource(R.string.received_likes_user) }
                 ListItem(
-                    modifier = Modifier.clickable(enabled = threadId > 0 && notice.is_del == 0) {
+                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        .clip(MaterialTheme.shapes.large).clickable(enabled = threadId > 0 && notice.is_del == 0) {
                         navigator.navigate(ThreadPageDestination(
                             threadId = threadId, postId = postId, scrollToReply = isReply,
                             forumId = thread?.forumId?.takeIf { it > 0 },
@@ -127,8 +133,12 @@ internal fun ReceivedLikesPage(accountId: String) = key(accountId) {
                         Text("$who $action", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     },
                     supportingContent = {
-                        Text(listOf(preview, time).filter(String::isNotBlank).joinToString("\n"),
-                            maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Column {
+                            if (preview.isNotBlank()) Text(preview, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (time.isNotBlank()) Text(time, Modifier.padding(top = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     },
                     leadingContent = { Avatar(StringUtil.getAvatarUrl(author?.portrait), 40.dp, null) },
                 )

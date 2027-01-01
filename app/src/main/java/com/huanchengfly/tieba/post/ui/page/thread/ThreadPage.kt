@@ -80,6 +80,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -119,6 +120,8 @@ import com.huanchengfly.tieba.post.arch.onEvent
 import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.arch.wrapImmutable
+import com.huanchengfly.tieba.post.repository.CloudChange
+import com.huanchengfly.tieba.post.ui.page.settings.ConfirmCloudChange
 import com.huanchengfly.tieba.post.models.ThreadHistoryInfoBean
 import com.huanchengfly.tieba.post.models.database.History
 import com.huanchengfly.tieba.post.toJson
@@ -841,6 +844,7 @@ fun ThreadPage(
                         pid = position.postId.toString(),
                         forumName = curForumName,
                         floor = position.floor.toString(),
+                        replyCount = thread?.get { replyNum }?.takeIf { !isSeeLz && it > 0 },
                     ).toJson(),
                     avatar = StringUtil.getAvatarUrl(author?.get { commentAvatarPortrait }),
                     username = author?.get { commentDisplayName(context) },
@@ -1007,6 +1011,11 @@ fun ThreadPage(
         }
     }
 
+    val foldReplies = LocalDisplayPreferences.current.foldReplies
+    val folded = remember(foldReplies, visibleFloors, visibleLatest) {
+        if (foldReplies) foldedReplies(visibleFloors + visibleLatest) else emptyMap()
+    }
+
     fun LazyListScope.replyFloors(posts: ImmutableList<PostItemData>, latest: Boolean = false) {
         itemsIndexed(
             items = posts,
@@ -1016,7 +1025,14 @@ fun ThreadPage(
             Container {
                 Column {
                     FloorDivider(posts.getOrNull(index - 1)?.post?.get(), post.get())
-                    PostCard(post, renders, replies, blocked)
+                    val reason = folded[post.get { id }]
+                    var expanded by rememberSaveable(post.get { id }) { mutableStateOf(false) }
+                    if (reason != null) {
+                        TextButton(onClick = { expanded = !expanded }, modifier = Modifier.padding(horizontal = 16.dp)) {
+                            Text("第 ${post.get { floor }} 楼 · $reason · " + if (expanded) "收起" else "展开")
+                        }
+                    }
+                    if (reason == null || expanded) PostCard(post, renders, replies, blocked)
                 }
             }
         }
@@ -1057,6 +1073,9 @@ fun ThreadPage(
     val showReplyAction = !context.appPreferences.hideReply
     val swipeToAuthor by context.dataStore.collectPreferenceAsState(ThreadAuthorSwipeKey, true)
     val topicAuthorId = threadAuthorId(firstPost?.get(), topic, author?.get())
+    var pendingPrivacy by remember(threadId, currentAccount?.uid) { mutableStateOf<CloudChange?>(null) }
+    pendingPrivacy?.let { ConfirmCloudChange(it, { pendingPrivacy = null }) }
+    val privacyPost = firstPost?.get { id }?.takeIf { it > 0 } ?: topic?.firstPostId?.takeIf { it > 0 }
     val profileAuthor = listOfNotNull(firstPost?.get()?.author, topic?.author, author?.get())
         .firstOrNull { it.id == topicAuthorId }
     val previewName = profileAuthor?.commentDisplayName(context)
@@ -1145,6 +1164,11 @@ fun ThreadPage(
                                 closeBottomSheet()
                                 findOpen = true
                             },
+                            onPrivacy = if (topicAuthorId != null && topicAuthorId.toString() == currentAccount?.uid &&
+                                curForumId != null && privacyPost != null) { hide ->
+                                closeBottomSheet()
+                                pendingPrivacy = CloudChange.Privacy(curForumId, threadId, privacyPost, hide)
+                            } else null,
                             onSaveOfflineClick = firstPost?.get()?.takeUnless { savingOffline }?.let { topic ->
                                 {
                                     closeBottomSheet()
@@ -1844,6 +1868,10 @@ internal fun PostCard(
             onClick = {
                 onReplyClick(post)
             }.takeIf { !context.appPreferences.hideReply },
+            onDoubleClick = if (LocalDisplayPreferences.current.doubleTapLike &&
+                discussionRole == DiscussionRole.Reply && post.floor > 1 && post.id > 0) {
+                { if (!hasAgreed) onAgree() }
+            } else null,
             menuContent = {
                 if (!context.appPreferences.hideReply) {
                     DropdownMenuItem(
@@ -1855,6 +1883,21 @@ internal fun PostCard(
                     )
                 }
                 if (onMenuCopyClick != null) {
+                    val palette = MaterialTheme.colorScheme
+                    DropdownMenuItem(
+                        text = { Text("分享文字长图") },
+                        onClick = {
+                            menuState.expanded = false
+                            val heading = listOfNotNull(
+                                topicTitle ?: "第 ${post.floor} 楼",
+                                post.author?.commentDisplayName(context)
+                            ).joinToString("\n")
+                            coroutineScope.launch {
+                                shareReadingCard(context, heading, post.content.plainText,
+                                    palette.surface.toArgb(), palette.onSurface.toArgb())
+                            }
+                        }
+                    )
                     DropdownMenuItem(
                         text = { Text(text = stringResource(id = R.string.menu_copy)) },
                         onClick = {
@@ -2105,6 +2148,7 @@ internal fun ThreadMenu(
     onDeleteClick: () -> Unit,
     modifier: Modifier = Modifier,
     onFindClick: (() -> Unit)? = null,
+    onPrivacy: ((Boolean) -> Unit)? = null,
     onSaveOfflineClick: (() -> Unit)? = null,
 ) {
     Column(
@@ -2211,6 +2255,15 @@ internal fun ThreadMenu(
                 onClick = onFindClick,
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (onPrivacy != null) {
+                for (hide in listOf(true, false)) ListMenuItem(
+                    icon = ImageVector.vectorResource(if (hide) R.drawable.ms_visibility_off else R.drawable.ms_person),
+                    text = if (hide) "从个人主页隐藏" else "在个人主页公开",
+                    iconColor = MaterialTheme.colorScheme.onSurface,
+                    onClick = { onPrivacy(hide) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             if (onSaveOfflineClick != null) ListMenuItem(
                 icon = ImageVector.vectorResource(R.drawable.ms_bookmark),
                 text = stringResource(R.string.offline_save),

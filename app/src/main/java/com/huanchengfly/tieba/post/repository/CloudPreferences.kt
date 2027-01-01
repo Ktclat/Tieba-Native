@@ -1,0 +1,52 @@
+package com.huanchengfly.tieba.post.repository
+
+import com.huanchengfly.tieba.post.api.ClientVersion
+import com.huanchengfly.tieba.post.api.buildCommonRequest
+import com.huanchengfly.tieba.post.api.buildProtobufRequestBody
+import com.huanchengfly.tieba.post.api.models.protos.CloudForumPage
+import com.huanchengfly.tieba.post.api.models.protos.CloudForumQuery
+import com.huanchengfly.tieba.post.api.models.protos.CloudForumRequest
+import com.huanchengfly.tieba.post.api.retrofit.RetrofitTiebaApi
+import com.huanchengfly.tieba.post.utils.AccountUtil
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+
+internal sealed class CloudChange(val label: String) {
+    class Forum(val id: Long, val name: String, val block: Boolean) :
+        CloudChange(if (block) "从首页推荐屏蔽「$name」吧" else "解除「$name」吧的推荐屏蔽")
+    class Privacy(val fid: Long, val tid: Long, val pid: Long, val hide: Boolean) :
+        CloudChange(if (hide) "在个人主页隐藏此帖" else "在个人主页公开此帖")
+}
+
+internal fun forumFeedback(id: Long, now: Long): String {
+    require(id > 0)
+    return """[{"tid":1,"dislike_ids":7,"fid":$id,"click_time":$now}]"""
+}
+
+internal suspend fun CloudChange.submit(owner: String) = withContext(Dispatchers.IO) {
+    check(owner.isNotBlank() && AccountUtil.currentAccount?.uid == owner)
+    val api = RetrofitTiebaApi.OFFICIAL_TIEBA_API
+    val result = when (this@submit) {
+        is CloudChange.Forum -> {
+            require(id > 0)
+            if (block) api.blockForum(forumFeedback(id, System.currentTimeMillis()))
+            else api.unblockForum(id)
+        }
+        is CloudChange.Privacy -> {
+            require(fid > 0 && tid > 0 && pid > 0)
+            api.threadPrivacy(fid, tid, pid, if (hide) 1 else 0)
+        }
+    }.first()
+    check(result.errorCode == 0)
+}
+
+internal suspend fun cloudForums(owner: String, page: Int): CloudForumPage = withContext(Dispatchers.IO) {
+    check(AccountUtil.currentAccount?.uid == owner)
+    val version = ClientVersion.TIEBA_V12
+    val query = CloudForumQuery(common = buildCommonRequest(clientVersion = version), pn = page, rn = 30)
+    val request = buildProtobufRequestBody(CloudForumRequest(query), version)
+    val response = RetrofitTiebaApi.OFFICIAL_PROTOBUF_TIEBA_V12_API.cloudForums(request).first()
+    check((response.error?.error_code ?: 0) == 0)
+    checkNotNull(response.data_)
+}

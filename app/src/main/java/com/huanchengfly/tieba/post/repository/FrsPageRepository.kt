@@ -11,6 +11,9 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 
+// The preferences use 0 for reply time. On hot-enabled forums wire value 0 means hot.
+internal fun forumWireSort(value: Int) = if (value == 0) 6 else value
+
 object FrsPageRepository {
     private const val MAX_CACHED_PAGES = 16
     private val cacheLock = Any()
@@ -30,18 +33,21 @@ object FrsPageRepository {
         goodClassifyId: Int? = null,
         forceNew: Boolean = false,
     ): Flow<FrsPageResponse> {
-        val hash = "${forumName}_${page}_${loadType}_${sortType}_${goodClassifyId}"
+        val hash = "${com.huanchengfly.tieba.post.utils.AccountUtil.currentAccount?.uid}_${forumName}_${page}_${loadType}_${sortType}_${goodClassifyId}"
         if (!forceNew) {
             val cached = synchronized(cacheLock) { cachedPages[hash] }
             if (cached != null) return flowOf(cached)
         }
-        return TiebaApi.getInstance().frsPage(forumName, page, loadType, sortType, goodClassifyId)
+        return TiebaApi.getInstance().frsPage(forumName, page, loadType, forumWireSort(sortType), goodClassifyId)
             .map { response ->
                 if (response.data_ == null) throw TiebaUnknownException
                 val userById = response.data_.user_list.associateBy { it.id }
                 val threadList = response.data_.thread_list
                     .map { threadInfo ->
-                        threadInfo.copy(author = userById.resolveAuthor(threadInfo.author, threadInfo.authorId))
+                        threadInfo.copy(
+                            author = userById.resolveAuthor(threadInfo.author, threadInfo.authorId),
+                            lastReplyer = userById.resolveAuthor(threadInfo.lastReplyer, 0L),
+                        )
                     }
                     .filter { !App.INSTANCE.appPreferences.blockVideo || it.videoInfo == null }
                     .filter { it.ala_info == null } // 去他妈的直播
@@ -60,13 +66,16 @@ object FrsPageRepository {
         threadIds: String = "",
     ): Flow<ThreadListResponse> =
         TiebaApi.getInstance()
-            .threadList(forumId, forumName, page, sortType, threadIds)
+            .threadList(forumId, forumName, page, forumWireSort(sortType), threadIds)
             .map { response ->
                 if (response.data_ == null) throw TiebaUnknownException
                 val userById = response.data_.user_list.associateBy { it.id }
                 val threadList = response.data_.thread_list
                     .map { threadInfo ->
-                        threadInfo.copy(author = userById.resolveAuthor(threadInfo.author, threadInfo.authorId))
+                        threadInfo.copy(
+                            author = userById.resolveAuthor(threadInfo.author, threadInfo.authorId),
+                            lastReplyer = userById.resolveAuthor(threadInfo.lastReplyer, 0L),
+                        )
                     }
                     .filter { !App.INSTANCE.appPreferences.blockVideo || it.videoInfo == null }
                     .filter { it.ala_info == null } // 去他妈的直播

@@ -1,0 +1,11 @@
+<resources>
+    <string name="cloud_forums">云端屏蔽的吧</string>
+    <string name="crash_reports">崩溃日志</string>
+    <string name="forum_sort_follow">只看关注的人</string>
+    <string name="forum_sort_hot">热门优先</string>
+    <string name="dim_visited">淡化已读帖子</string>
+    <string name="prefer_fresh">推荐优先显示未读帖</string>
+    <string name="fold_replies">折叠长评论和重复评论</string>
+    <string name="double_tap_like">双击评论点赞</string>
+    <string name="favorite_filter_updates">有更新</string>
+</resources>

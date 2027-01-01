@@ -42,6 +42,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import com.huanchengfly.tieba.post.repository.CloudChange
+import com.huanchengfly.tieba.post.ui.page.settings.ConfirmCloudChange
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -68,6 +70,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.CompositionLocalProvider
+import com.huanchengfly.tieba.post.ui.common.theme.compose.LocalDisplayPreferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -372,8 +376,12 @@ internal fun ForumContent(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     val context = LocalContext.current
+    val textOnlyKey = remember(forumName) { booleanPreferencesKey("forumTextOnly:$forumName") }
+    val textOnly by context.dataStore.collectPreferenceAsState(textOnlyKey, false)
     val forumInfo = state.forum
     val account = LocalAccount.current
+    var pendingBlock by remember(forumName, account?.uid) { mutableStateOf<CloudChange?>(null) }
+    pendingBlock?.let { ConfirmCloudChange(it, { pendingBlock = null }) }
     val pagerState = rememberPagerState { 2 }
 
     val currentPage by remember {
@@ -483,6 +491,14 @@ internal fun ForumContent(
                         forumName = forumName,
                         showTitle = !isShowTopBarArea,
                         menuContent = {
+                            val fid = forumInfo?.get { id }
+                            if (account != null && fid != null && fid > 0) DropdownMenuItem(
+                                text = { Text("屏蔽此吧推荐") },
+                                onClick = {
+                                    dismiss()
+                                    pendingBlock = CloudChange.Forum(fid, forumName, true)
+                                }
+                            )
                             DropdownMenuItem(
                                 text = { Text(text = stringResource(id = R.string.title_share)) },
                                 onClick = {
@@ -520,6 +536,15 @@ internal fun ForumContent(
                                                 }
                                             )
                                         }
+                                    }
+                                    dismiss()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (textOnly) "取消本吧仅看文字" else "本吧仅看文字") },
+                                onClick = {
+                                    coroutineScope.launch {
+                                        context.dataStore.edit { it[textOnlyKey] = !textOnly }
                                     }
                                     dismiss()
                                 }
@@ -740,13 +765,18 @@ internal fun ForumContent(
                                     verticalAlignment = Alignment.Top,
                                     userScrollEnabled = true,
                                 ) { tab ->
-                                    ForumThreadListPage(
-                                        forumId = forumInfo.get { id },
-                                        forumName = forumInfo.get { name },
-                                        isGood = tab == 1,
-                                        sortType = currentSortType,
-                                        onRefreshingChanged = { refreshingTabs[tab == 1] = it },
-                                    )
+                                    val display = LocalDisplayPreferences.current
+                                    CompositionLocalProvider(
+                                        LocalDisplayPreferences provides if (textOnly) display.copy(hideMedia = true) else display
+                                    ) {
+                                        ForumThreadListPage(
+                                            forumId = forumInfo.get { id },
+                                            forumName = forumInfo.get { name },
+                                            isGood = tab == 1,
+                                            sortType = currentSortType,
+                                            onRefreshingChanged = { refreshingTabs[tab == 1] = it },
+                                        )
+                                    }
                                 }
                             }
                         }

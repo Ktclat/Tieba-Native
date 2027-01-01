@@ -13,6 +13,8 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -63,18 +65,21 @@ private fun NotificationInbox(initialTab: Int, standalone: Boolean) {
     val tabsCount = likesIndex + 1
     val pager = rememberPagerState(initialPage = initialTab.coerceIn(0, tabsCount - 1)) { tabsCount }
     fun noticeAt(index: Int): NotificationsType? = types.getOrNull(index - if (standalone) 0 else 1)
+    val scope = rememberCoroutineScope()
     val tabs: @Composable ColumnScope.() -> Unit = {
         PrimaryTabRow(selectedTabIndex = pager.currentPage, divider = {}, containerColor = Color.Transparent) {
             repeat(tabsCount) { index ->
                 Tab(
                     selected = pager.currentPage == index,
-                    onClick = { pager.requestScrollToPage(index) },
+                    onClick = { scope.launch { pager.animateScrollToPage(index) } },
                     text = {
                         Text(stringResource(if (index == likesIndex) R.string.received_likes else when (noticeAt(index)) {
                             NotificationsType.ReplyMe -> R.string.title_reply_me
                             NotificationsType.AtMe -> R.string.title_at_me
                             null -> R.string.title_chat_channels
-                        }))
+                        }), maxLines = 1, softWrap = false,
+                            style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     },
                 )
             }

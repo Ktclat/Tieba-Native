@@ -1,0 +1,25 @@
+syntax = "proto3";
+package tieba;
+option java_package = "com.huanchengfly.tieba.post.api.models.protos";
+import "CommonRequest.proto";
+import "Error.proto";
+
+message CloudForumRequest { CloudForumQuery data = 1; }
+message CloudForumQuery {
+  CommonRequest common = 1;
+  int32 pn = 3;
+  int32 rn = 4;
+}
+message CloudForumResponse {
+  Error error = 1;
+  CloudForumPage data = 2;
+}
+message CloudForumPage {
+  repeated CloudForum forum_list = 1;
+  int32 has_more = 2;
+  int32 cur_page = 3;
+}
+message CloudForum {
+  int64 forum_id = 1;
+  string forum_name = 2;
+}

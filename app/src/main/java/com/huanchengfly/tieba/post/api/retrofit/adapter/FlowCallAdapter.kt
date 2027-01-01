@@ -48,10 +48,11 @@ class BodyCallAdapter<T>(private val responseType: Type) : CallAdapter<T, Flow<T
                         }
 
                         override fun onResponse(call: Call<T>, response: Response<T>) {
-                            try {
-                                continuation.resume(response.body()!!)
-                            } catch (e: Exception) {
-                                continuation.resumeWithException(e)
+                            val body = response.body()
+                            when {
+                                !response.isSuccessful -> continuation.resumeWithException(retrofit2.HttpException(response))
+                                body == null -> continuation.resumeWithException(java.io.IOException("Empty response body"))
+                                else -> continuation.resume(body)
                             }
                         }
                     })

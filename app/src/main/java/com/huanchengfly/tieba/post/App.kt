@@ -48,6 +48,7 @@ class App : Application(), SketchFactory {
 
     override fun onCreate() {
         INSTANCE = this
+        com.huanchengfly.tieba.post.utils.LocalCrashes.install(this)
         super.onCreate()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val process = Application.getProcessName()
@@ -331,6 +332,8 @@ class App : Application(), SketchFactory {
 
     override fun createSketch(): Sketch = Sketch.Builder(this).apply {
         httpStack(OkHttpStack.Builder().apply {
+            connectTimeoutMillis(10_000)
+            readTimeoutMillis(20_000)
             userAgent(System.getProperty("http.agent"))
         }.build())
         components {

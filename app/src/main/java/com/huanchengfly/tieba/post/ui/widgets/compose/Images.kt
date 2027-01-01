@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.util.lerp
@@ -272,7 +273,8 @@ fun NetworkImage(
         }
     }
 
-    val state = rememberAsyncImageState()
+    var attempt by remember(imageUri) { androidx.compose.runtime.mutableIntStateOf(0) }
+    val state = androidx.compose.runtime.key(imageUri, attempt) { rememberAsyncImageState() }
     val animated = (state.result as? DisplayResult.Success)?.drawable as? android.graphics.drawable.Animatable
     if (animated != null && list != null) {
         LaunchedEffect(list, animated) {
@@ -288,16 +290,16 @@ fun NetworkImage(
             }
         }
     }
-    val imageAspectRatio by remember {
+    val imageAspectRatio by remember(state) {
         derivedStateOf {
             with(state.result) {
-                if (this is DisplayResult.Success) imageInfo.height.toFloat() / imageInfo.width
+                if (this is DisplayResult.Success && imageInfo.width > 0) (imageInfo.height.toFloat() / imageInfo.width).coerceIn(.1f, 8f)
                 else 0f
             }
         }
     }
 
-    var isLongPressing by remember { mutableStateOf(false) }
+    var isLongPressing by remember(imageUri) { mutableStateOf(false) }
 
     if (enablePreview) {
         PreviewImage(
@@ -353,6 +355,16 @@ fun NetworkImage(
             contentScale = contentScale,
             state = state,
         )
+        if (state.result is DisplayResult.Error && shouldLoad) {
+            androidx.compose.material3.FilledTonalIconButton(
+                onClick = { attempt++ }, modifier = Modifier.align(Alignment.Center)
+            ) {
+                androidx.compose.material3.Icon(
+                    androidx.compose.ui.graphics.vector.ImageVector.vectorResource(com.huanchengfly.tieba.post.R.drawable.ms_refresh),
+                    contentDescription = "重新加载图片"
+                )
+            }
+        }
     }
 }
 

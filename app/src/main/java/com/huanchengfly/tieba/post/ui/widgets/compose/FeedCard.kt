@@ -42,6 +42,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.alpha
+import com.huanchengfly.tieba.post.ui.models.readLabel
+import com.huanchengfly.tieba.post.ui.page.thread.hidesCommentIdentity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -84,7 +87,6 @@ import com.huanchengfly.tieba.post.goToActivity
 import com.huanchengfly.tieba.post.ui.common.theme.compose.LocalDisplayPreferences
 import com.huanchengfly.tieba.post.ui.common.windowsizeclass.WindowWidthSizeClass
 import com.huanchengfly.tieba.post.ui.page.photoview.PhotoViewActivity
-import com.huanchengfly.tieba.post.ui.utils.getPhotoViewData
 import com.huanchengfly.tieba.post.ui.widgets.compose.video.DefaultVideoPlayerController
 import com.huanchengfly.tieba.post.ui.widgets.compose.video.OnFullScreenModeChangedListener
 import com.huanchengfly.tieba.post.ui.widgets.compose.video.VideoPlayerSource
@@ -404,8 +406,13 @@ private fun ThreadMedia(
 ) {
     val context = LocalContext.current
 
-    val mediaCount = remember(medias) {
-        medias.size
+    val photos = remember(medias) {
+        medias.filter { holder ->
+            holder.get { originPic.isNotBlank() || bigPic.isNotBlank() || dynamicPic.isNotBlank() || srcPic.isNotBlank() }
+        }
+    }
+    val mediaCount = remember(photos) {
+        photos.size
     }
     val hasPhoto = remember(mediaCount) { mediaCount > 0 }
     val isSinglePhoto = remember(mediaCount) { mediaCount == 1 }
@@ -460,17 +467,12 @@ private fun ThreadMedia(
             val mediaAspectRatio = remember(isSinglePhoto) {
                 if (isSinglePhoto) 2f else 3f
             }
+            val gallery = remember(photos) {
+                com.huanchengfly.tieba.post.ui.utils.feedPictures(photos.map { it.get() })
+            }
             if (hideMedia) {
-                val photoViewData = remember(
-                    medias, forumId, forumName, threadId
-                ) {
-                    getPhotoViewData(
-                        medias = medias.map { it.get() },
-                        forumId = forumId,
-                        forumName = forumName,
-                        threadId = threadId,
-                        index = 0
-                    )
+                val photoViewData = remember(gallery, forumId, forumName, threadId) {
+                    com.huanchengfly.tieba.post.ui.utils.feedPhotoData(gallery, forumId, forumName, threadId, 0)
                 }
                 MediaPlaceholder(
                     icon = {
@@ -493,9 +495,9 @@ private fun ThreadMedia(
                     }
                 )
             } else {
-                val showMediaCount = remember(medias) { min(medias.size, 3) }
-                val hasMoreMedia = remember(medias) { medias.size > 3 }
-                val showMedias = remember(medias) { medias.subList(0, showMediaCount) }
+                val showMediaCount = remember(photos) { min(photos.size, 3) }
+                val hasMoreMedia = remember(photos) { photos.size > 3 }
+                val showMedias = remember(photos) { photos.subList(0, showMediaCount) }
                 Box {
                     Row(
                         modifier = Modifier
@@ -506,15 +508,9 @@ private fun ThreadMedia(
                     ) {
                         showMedias.fastForEachIndexed { index, media ->
                             val photoViewData = remember(
-                                index, medias, forumId, forumName, threadId
+                                index, photos, forumId, forumName, threadId
                             ) {
-                                getPhotoViewData(
-                                    medias = medias.map { it.get() },
-                                    forumId = forumId,
-                                    forumName = forumName,
-                                    threadId = threadId,
-                                    index = index
-                                )
+                                com.huanchengfly.tieba.post.ui.utils.feedPhotoData(gallery, forumId, forumName, threadId, index)
                             }
                             NetworkImage(
                                 imageUri = remember(media, preferences.imageLoadType, context) {
@@ -536,7 +532,7 @@ private fun ThreadMedia(
                     }
                     if (hasMoreMedia) {
                         MediaCountBadge(
-                            count = medias.size,
+                            count = photos.size,
                             modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
                         )
                     }
@@ -736,6 +732,7 @@ fun FeedCard(
     onClickForum: (SimpleForum) -> Unit = {},
     onClickOriginThread: ((threadId: Long, forumId: Long) -> Unit)? = null,
     onShare: ((ThreadInfo) -> Unit)? = null,
+    reading: com.huanchengfly.tieba.post.models.ThreadHistoryInfoBean? = null,
     dislikeAction: @Composable () -> Unit = {},
 ) {
     Card(
@@ -744,7 +741,7 @@ fun FeedCard(
             author?.let {
                 UserHeader(
                     userProvider = { it },
-                    timeProvider = { item.get { lastTimeInt } },
+                    timeProvider = { item.get { if (lastReplyer != null && createTime > 0) createTime else lastTimeInt } },
                     onClick = {
                         onClickUser(it.get())
                     },
@@ -772,6 +769,18 @@ fun FeedCard(
                 }
 
             ThreadForumInfo(item = item, onClick = onClickForum)
+            val last = item.get { lastReplyer }?.takeUnless { it.hidesCommentIdentity }
+            val name = last?.let { it.nameShow.ifBlank { it.name } }?.takeIf { it.isNotBlank() }
+            if (name != null) {
+                val time = item.get { lastTimeInt }.takeIf { it > 0 }?.let {
+                    DateTimeUtils.getRelativeTimeString(LocalContext.current, it.toString())
+                }
+                Text(listOfNotNull("最后回复  $name", time).joinToString(" · "),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, style = Material3Theme.typography.labelMedium,
+                    color = Material3Theme.colorScheme.onSurfaceVariant)
+            }
+            if (reading != null) Text(reading.readLabel(item.get { replyNum }),
+                style = Material3Theme.typography.labelMedium, color = Material3Theme.colorScheme.primary)
         },
         action = {
             Row(modifier = Modifier.fillMaxWidth()) {
@@ -796,7 +805,8 @@ fun FeedCard(
             }
         },
         onClick = { onClick(item.get()) },
-        modifier = modifier,
+        modifier = if (reading != null && LocalDisplayPreferences.current.dimVisited &&
+            (reading.replyCount ?: Int.MAX_VALUE) >= item.get { replyNum }) modifier.alpha(.72f) else modifier,
     )
 }
 

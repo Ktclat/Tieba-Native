@@ -31,7 +31,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.huanchengfly.tieba.post.R
 
-private val sortLabels = listOf(R.string.title_sort_by_reply, R.string.title_sort_by_send)
+private val sortLabels = listOf(R.string.title_sort_by_reply, R.string.title_sort_by_send, R.string.forum_sort_follow, R.string.forum_sort_hot)
 
 @Composable
 internal fun ForumTabs(

@@ -29,10 +29,13 @@ internal enum class FavoriteFilter(val label: Int) {
     ALL(R.string.favorite_filter_all),
     IN_PROGRESS(R.string.favorite_filter_partial),
     HAS_PROGRESS(R.string.favorite_filter_has_progress),
-    NO_PROGRESS(R.string.favorite_filter_no_progress);
+    NO_PROGRESS(R.string.favorite_filter_no_progress),
+    UPDATED(R.string.favorite_filter_updates);
 
     fun matches(info: ThreadStoreInfo, progress: FavoriteReadingPosition?): Boolean = when (this) {
         ALL -> true
+        UPDATED -> (info.count?.toLongOrNull() ?: 0) > 0 &&
+            (info.postNo?.toLongOrNull() ?: 0) > 0 && info.isDeleted != "1"
         HAS_PROGRESS -> progress != null
         NO_PROGRESS -> progress == null
         IN_PROGRESS -> {
