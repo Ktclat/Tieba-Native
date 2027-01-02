@@ -41,7 +41,7 @@ object TiebaUtil {
         isSensitive: Boolean = false
     ) {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val clipData = ClipData.newPlainText("Tieba Lite", text).setIsSensitive(isSensitive)
+        val clipData = ClipData.newPlainText(context.getString(R.string.app_name), text).setIsSensitive(isSensitive)
         cm.setPrimaryClip(clipData)
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
             context.toastShort(toast)
@@ -96,16 +96,16 @@ object TiebaUtil {
         }
     }
 
+    internal fun linkText(text: String, title: String?) =
+        if (title.isNullOrBlank()) text else "「$title」\n$text"
+
     @JvmStatic
     @JvmOverloads
     fun shareText(context: Context, text: String, title: String? = null) {
         context.startActivity(Intent().apply {
             action = Intent.ACTION_SEND
             type = "text/plain"
-            putExtra(
-                Intent.EXTRA_TEXT,
-                "${if (title != null) "「$title」\n" else ""}$text\n（分享自贴吧 Lite）"
-            )
+            putExtra(Intent.EXTRA_TEXT, linkText(text, title))
         })
     }
 

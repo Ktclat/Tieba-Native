@@ -36,12 +36,12 @@ internal fun ConfirmCloudChange(change: CloudChange, close: () -> Unit, updated:
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var sending by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
+    var failure by remember(change, owner) { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = { if (!sending) close() },
         title = { Text(change.label) },
         text = { Text(when {
-            failed -> "提交失败，请检查登录状态和网络后重试。"
+            failure != null -> failure.orEmpty()
             change is CloudChange.Privacy -> "此操作将同步到当前账号。隐藏后仍可能通过原帖链接访问。"
             else -> "此操作将同步到当前账号的首页推荐。本地屏蔽规则保持不变。"
         }) },
@@ -55,7 +55,15 @@ internal fun ConfirmCloudChange(change: CloudChange, close: () -> Unit, updated:
                         close()
                         updated()
                     } catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { failed = true }
+                    catch (e: Exception) {
+                        failure = when (e) {
+                            is com.huanchengfly.tieba.post.api.retrofit.exception.TiebaException ->
+                                "贴吧未接受本次操作（错误码 ${e.code}），请检查登录状态。"
+                            is retrofit2.HttpException -> "请求失败（HTTP ${e.code()}），请稍后重试。"
+                            is java.io.IOException -> "网络连接失败，请重试。"
+                            else -> "未能确认操作结果，请重新打开列表核对。"
+                        }
+                    }
                     finally { sending = false }
                 }
             }) { Text(if (sending) "提交中" else "确认") }

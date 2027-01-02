@@ -25,17 +25,18 @@ private fun PicPageBean.ImgInfoBean.sources() =
     listOf(originalSrc, bigCdnSrc, url, waterUrl).filterNot { it.isNullOrBlank() }
 
 internal fun List<PicPageBean.PicBean>.toPhotoViewItems(): List<PhotoViewItem> =
-    map { pic ->
+    mapNotNull { pic ->
+        val position = pic.overAllIndex.toIntOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
         val variants = pic.variants()
         val source = variants.firstNotNullOfOrNull { it.sources().firstOrNull() }
         PhotoViewItem(
             picId = variants.firstNotNullOfOrNull { it.id?.takeIf(String::isNotBlank) }.orEmpty(),
-            originUrl = requireNotNull(source) { "Missing picture URL" },
+            originUrl = source ?: return@mapNotNull null,
             url = if (pic.showOriginalBtn) pic.img.original?.bigCdnSrc else null,
-            overallIndex = pic.overAllIndex.toInt(),
+            overallIndex = position,
             postId = pic.postId?.toLongOrNull(),
         )
-    }.distinctBy { it.overallIndex }
+    }.distinctBy { it.overallIndex }.sortedBy { it.overallIndex }
 
 private fun PicItem.atPosition(position: Int, localIndex: Int) = PhotoViewItem(
     picId = picId,
@@ -61,7 +62,7 @@ internal fun PhotoViewData.openRemotePage(page: PicPageBean): PhotoViewUiState {
     val knownUrls = listOf(request.originUrl, tapped?.originUrl, tapped?.url).filterNotNull().filter { it.isNotBlank() }
     val matchingPositions = page.picList.filter { pic ->
         pic.variants().any { variant -> variant.sources().any { it in knownUrls } }
-    }.mapTo(mutableSetOf()) { it.overAllIndex.toInt() }
+    }.mapNotNullTo(mutableSetOf()) { it.overAllIndex.toIntOrNull() }
     val fetched = page.picList.toPhotoViewItems()
     val matching = fetched.filter { it.overallIndex in matchingPositions }.ifEmpty {
         fetched.filter { request.picId.isNotBlank() && it.picId == request.picId }
@@ -75,7 +76,7 @@ internal fun PhotoViewData.openRemotePage(page: PicPageBean): PhotoViewUiState {
     val firstLocal = selected.overallIndex - index
     if (firstLocal < 1 || firstLocal + picItems.lastIndex > total) return localPage()
     val pages = fetched.associateByTo(sortedMapOf()) { it.overallIndex }
-    val rawPages = page.picList.associateBy { it.overAllIndex.toInt() }
+    val rawPages = page.picList.associateBy { it.overAllIndex.toIntOrNull() }
     picItems.forEachIndexed { i, picture ->
         val position = firstLocal + i
         val local = picture.atPosition(position, i)
@@ -88,7 +89,10 @@ internal fun PhotoViewData.openRemotePage(page: PicPageBean): PhotoViewUiState {
                     variant.sources().any { it == picture.originUrl || it == picture.url }
                 }
             if (!same) return localPage()
-            pages[position] = remote.copy(pageKey = local.pageKey)
+            pages[position] = remote.copy(
+                pageKey = local.pageKey,
+                url = local.originUrl.takeIf { it != remote.originUrl } ?: remote.url ?: local.url,
+            )
         }
     }
     val items = pages.values.toList()

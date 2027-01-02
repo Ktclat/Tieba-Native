@@ -80,7 +80,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -1828,6 +1827,7 @@ internal fun PostCard(
     val agreeNum = remember(postHolder) {
         post.agree?.diffAgreeNum ?: 0L
     }
+    var sharing by remember(post.id) { mutableStateOf(false) }
     val menuState = rememberMenuState()
     val rules = LocalContentBlockRules.current
     val hideBlockedContent = LocalDisplayPreferences.current.hideBlockedContent || immersiveMode
@@ -1883,19 +1883,11 @@ internal fun PostCard(
                     )
                 }
                 if (onMenuCopyClick != null) {
-                    val palette = MaterialTheme.colorScheme
                     DropdownMenuItem(
-                        text = { Text("分享文字长图") },
+                        text = { Text("分享长图") },
                         onClick = {
                             menuState.expanded = false
-                            val heading = listOfNotNull(
-                                topicTitle ?: "第 ${post.floor} 楼",
-                                post.author?.commentDisplayName(context)
-                            ).joinToString("\n")
-                            coroutineScope.launch {
-                                shareReadingCard(context, heading, post.content.plainText,
-                                    palette.surface.toArgb(), palette.onSurface.toArgb())
-                            }
+                            sharing = true
                         }
                     )
                     DropdownMenuItem(
@@ -1937,45 +1929,48 @@ internal fun PostCard(
                 }
             }
         ) {
-            CommentLayout(
-                modifier = Modifier.fillMaxWidth().background(backdrop)
-                    .padding(horizontal = 16.dp, vertical = if (isContext) 16.dp else 12.dp),
-                background = backdrop,
-                header = {
-                    if (topicTitle != null) TopicHeadline(topicTitle)
-                    if (!immersiveMode) {
-                        CommentHeader(
-                            author = post.author,
-                            threadAuthorId = threadAuthorId,
-                            time = post.time.toLong(),
-                            floor = post.floor,
-                            nameStyle = MaterialTheme.typography.titleMedium,
-                            authorHeading = topicTitle == null,
-                            onUserClick = onUserClick,
-                            action = if (post.floor > 1 && post.id > 0) {
-                                { PostAgreeBtn(hasAgreed = hasAgreed, agreeNum = agreeNum, onClick = onAgree) }
-                            } else null,
-                        )
-                    }
-                },
-                content = {
-                    if (isCollected(post)) {
-                        Chip(
-                            text = stringResource(id = R.string.title_collected_floor),
-                            invertColor = true,
-                            prefixIcon = {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ms_star_filled),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        )
-                    }
+            Column(Modifier.fillMaxWidth().background(backdrop)) {
+                CommentLayout(
+                    modifier = Modifier.fillMaxWidth().captureComment(sharing, backdrop) { sharing = false }
+                        .padding(horizontal = 16.dp, vertical = if (isContext) 16.dp else 12.dp),
+                    background = backdrop,
+                    header = {
+                        if (topicTitle != null) TopicHeadline(topicTitle)
+                        if (!immersiveMode) {
+                            CommentHeader(
+                                author = post.author,
+                                threadAuthorId = threadAuthorId,
+                                time = post.time.toLong(),
+                                floor = post.floor,
+                                nameStyle = MaterialTheme.typography.titleMedium,
+                                authorHeading = topicTitle == null,
+                                onUserClick = onUserClick,
+                                action = if (post.floor > 1 && post.id > 0) {
+                                    { PostAgreeBtn(hasAgreed = hasAgreed, agreeNum = agreeNum, onClick = onAgree) }
+                                } else null,
+                            )
+                        }
+                    },
+                    content = {
+                        if (isCollected(post)) {
+                            Chip(
+                                text = stringResource(id = R.string.title_collected_floor),
+                                invertColor = true,
+                                prefixIcon = {
+                                    Icon(
+                                        imageVector = ImageVector.vectorResource(R.drawable.ms_star_filled),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            )
+                        }
 
-                    contentRenders.fastForEach { it.Render() }
-
-                    if (showSubPosts && !immersiveMode && (visibleSubPosts.isNotEmpty() || moreReplies)) {
+                        contentRenders.fastForEach { it.Render() }
+                    }
+                )
+                if (showSubPosts && !immersiveMode && (visibleSubPosts.isNotEmpty() || moreReplies)) {
+                    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
                         ReplyPreviewGroup {
                             visibleSubPosts.forEachIndexed { index, item ->
                                 if (index > 0) CommentDivider(horizontalInset = 12.dp)
@@ -2015,7 +2010,7 @@ internal fun PostCard(
                         }
                     }
                 }
-            )
+            }
         }
     }
 }
@@ -2044,6 +2039,7 @@ internal fun SubPostItem(
     val context = LocalContext.current
     val navigator = LocalNavigator.current
     val coroutineScope = rememberCoroutineScope()
+    var sharing by remember(subPostList) { mutableStateOf(false) }
     val menuState = rememberMenuState()
     CommentLongClickMenu(
         menuState = menuState,
@@ -2058,6 +2054,13 @@ internal fun SubPostItem(
                     }
                 )
             }
+            DropdownMenuItem(
+                text = { Text("分享长图") },
+                onClick = {
+                    menuState.expanded = false
+                    sharing = true
+                }
+            )
             if (onMenuCopyClick != null) {
                 DropdownMenuItem(
                     text = { Text(text = stringResource(id = R.string.menu_copy)) },
@@ -2087,7 +2090,9 @@ internal fun SubPostItem(
         val reply = subPostList.get()
         val agree = reply.agree
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth()
+                .captureComment(sharing, MaterialTheme.colorScheme.surfaceContainer) { sharing = false }
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             CommentHeader(
@@ -2104,20 +2109,20 @@ internal fun SubPostItem(
                     else {
                         val text = if (index == 0 && directed != null) directed.body
                             else if (render is TextContentRender) render.text else AnnotatedString(render.toString())
-                        PreviewReplyText(text)
+                        PreviewReplyText(text, sharing)
                     }
                 }
-            } else PreviewReplyText(directed?.body ?: subPostContent)
+            } else PreviewReplyText(directed?.body ?: subPostContent, sharing)
             CommentMetadata(time = reply.time.toLong(), ipAddress = author?.ip_address)
         }
     }
 }
 
 @Composable
-private fun PreviewReplyText(body: AnnotatedString) {
+private fun PreviewReplyText(body: AnnotatedString, sharing: Boolean) {
     if (body.isNotEmpty()) PbContentText(
         text = body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
-        overflow = TextOverflow.Ellipsis, maxLines = 4,
+        overflow = TextOverflow.Ellipsis, maxLines = if (sharing) Int.MAX_VALUE else 4,
     )
 }
 

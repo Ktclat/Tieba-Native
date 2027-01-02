@@ -78,6 +78,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -203,6 +204,50 @@ class PixelForumGalleryTest {
                 frame.recycle()
             }
             SystemClock.sleep(120)
+        }
+    }
+
+    @Test fun shareCommentExportsTheRenderedCardAsPng() {
+        val body = "山间步道旁有一片竹林"
+        val observed = AtomicReference<Intent>()
+        val monitor = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
+                if (intent.action != Intent.ACTION_CHOOSER) return null
+                observed.set(intent)
+                return Instrumentation.ActivityResult(0, null)
+            }
+        }
+        installContent {
+            ProvideNavigator(EmptyDestinationsNavigator) {
+                com.huanchengfly.tieba.post.ui.page.thread.PostCard(
+                    postHolder = com.huanchengfly.tieba.post.api.models.protos.Post(id = 92, floor = 2).wrapImmutable(),
+                    contentRenders = persistentListOf(com.huanchengfly.tieba.post.ui.common.TextContentRender(body)),
+                    onMenuCopyClick = {},
+                )
+            }
+        }
+        instrumentation.addMonitor(monitor)
+        try {
+            compose.onNodeWithText(body).performTouchInput { longClick() }
+            tapText("分享长图")
+            compose.waitUntil(10_000) { observed.get() != null }
+            val send = checkNotNull(observed.get().getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java))
+            assertEquals(Intent.ACTION_SEND, send.action)
+            assertEquals("image/png", send.type)
+            assertTrue(send.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+            val stream = checkNotNull(send.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java))
+            val bitmap = target.contentResolver.openInputStream(stream)!!.use { android.graphics.BitmapFactory.decodeStream(it) }!!
+            try {
+                assertTrue(bitmap.width > 100 && bitmap.height > 100)
+                val pixels = IntArray(bitmap.width * bitmap.height)
+                bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+                assertTrue(pixels.count { it != pixels.first() } > 100)
+                File(directory, "comment-share.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            } finally {
+                bitmap.recycle()
+            }
+        } finally {
+            instrumentation.removeMonitor(monitor)
         }
     }
 

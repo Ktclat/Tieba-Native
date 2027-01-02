@@ -9,6 +9,17 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class PhotoPagingTest {
+    @Test fun invalidPhotosDoNotDiscardTheRestOfThePage() {
+        fun picture(index: String, source: String): PicPageBean.PicBean {
+            val info = PicPageBean.ImgInfoBean("id", null, null, "", "", "", "", "", source)
+            return PicPageBean.PicBean(index, false, false, false,
+                PicPageBean.ImgBean(info, null, null), "123", null, null)
+        }
+        val photos = listOf(picture("3", "three"), picture("bad", "ignored"), picture("2", ""),
+            picture("0", "invalid"), picture("1", "one"), picture("1", "duplicate"))
+        assertEquals(listOf("one", "three"), photos.toPhotoViewItems().map { it.originUrl })
+    }
+
     @Test fun repeatedPictureIdsRepresentDifferentPositionsAcrossPages() {
         fun photo(index: Int) = PhotoViewItem("duplicate", "image$index", null, index, 123)
         val state = PhotoViewUiState(data = persistentListOf(photo(2), photo(3)), hasNext = true, hasPrev = true)
@@ -59,6 +70,7 @@ class PhotoPagingTest {
             val selected = result.data[result.initialIndex]
             assertEquals(29, selected.overallIndex)
             assertEquals("cdn-full.png", selected.originUrl)
+            assertEquals("original.png", selected.url)
         }
     }
 }

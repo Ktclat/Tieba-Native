@@ -329,6 +329,8 @@ fun NetworkImage(
                                 shouldLoad = true
                             } else if (photoViewData != null) {
                                 context.goToActivity<PhotoViewActivity> {
+                                    addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                    putExtra(PhotoViewActivity.EXTRA_PREVIEW, imageUri)
                                     putExtra(
                                         EXTRA_PHOTO_VIEW_DATA,
                                         photoViewData

@@ -175,6 +175,11 @@ object RetrofitTiebaApi {
         )
     }
 
+    internal val cloudApi by lazy {
+        createJsonRetrofit("https://tiebac.baidu.com/", followRedirects = false)
+            .create(com.huanchengfly.tieba.post.api.retrofit.interfaces.CloudApi::class.java)
+    }
+
     val OFFICIAL_TIEBA_API: OfficialTiebaApi by lazy {
         officialJsonRetrofit.create(OfficialTiebaApi::class.java)
     }
@@ -376,7 +381,9 @@ object RetrofitTiebaApi {
         vararg interceptors: Interceptor,
     ): T = createJsonRetrofit(baseUrl, *interceptors).create(T::class.java)
 
-    private fun createJsonRetrofit(baseUrl: String, vararg interceptors: Interceptor): Retrofit = Retrofit.Builder()
+    private fun createJsonRetrofit(
+        baseUrl: String, vararg interceptors: Interceptor, followRedirects: Boolean = true,
+    ): Retrofit = Retrofit.Builder()
         .baseUrl(baseUrl)
         .addCallAdapterFactory(DeferredCallAdapterFactory())
         .addCallAdapterFactory(FlowCallAdapterFactory.create())
@@ -391,6 +398,7 @@ object RetrofitTiebaApi {
                 addInterceptor(it)
             }
             addInterceptor(DropInterceptor)
+            followRedirects(followRedirects)
             addInterceptor(FailureResponseInterceptor)
             addInterceptor(ForceLoginInterceptor)
             addInterceptor(sortAndSignInterceptor)

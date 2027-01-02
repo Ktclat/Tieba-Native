@@ -27,6 +27,7 @@ object ProtoFailureResponseInterceptor : Interceptor {
         }
 
         if (protoCommonResponse.error != null && protoCommonResponse.error.error_code != 0) {
+            response.close()
             throw TiebaApiException(CommonResponse(protoCommonResponse.error.error_code, protoCommonResponse.error.error_msg))
         }
         return response

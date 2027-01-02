@@ -49,6 +49,12 @@
         <item name="android:windowExitAnimation">@anim/out_bottom</item>
     </style>
 
+    <!-- The underlying activity stays visible for swipe-back. Never fade it away. -->
+    <style name="Animation.Gallery" parent="Animation.Fade">
+        <item name="android:activityOpenExitAnimation">@null</item>
+        <item name="android:activityCloseEnterAnimation">@null</item>
+    </style>
+
     <style name="Animation.Fade" parent="@android:style/Animation.Activity">
         <item name="android:activityOpenEnterAnimation">@anim/anim_fade_in</item>
         <item name="android:activityOpenExitAnimation">@anim/anim_fade_out</item>
@@ -57,7 +63,8 @@
     </style>
 
     <style name="AppTheme.PhotoView" parent="Theme.Material3Expressive.Light.NoActionBar">
-        <item name="android:windowAnimationStyle">@style/Animation.Fade</item>
+        <item name="android:windowAnimationStyle">@style/Animation.Gallery</item>
+        <item name="android:backgroundDimEnabled">false</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowFullscreen">true</item>
         <item name="android:windowIsTranslucent">true</item>

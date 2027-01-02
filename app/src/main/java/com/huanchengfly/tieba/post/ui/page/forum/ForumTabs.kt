@@ -1,8 +1,10 @@
 package com.huanchengfly.tieba.post.ui.page.forum
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,7 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,8 +43,8 @@ internal fun ForumTabs(
     enabled: Boolean = true,
 ) {
     var sortMenuOpen by remember(selectedPage, enabled) { mutableStateOf(false) }
-    Column {
-        PrimaryTabRow(selectedTabIndex = selectedPage) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        PrimaryTabRow(selectedTabIndex = selectedPage, modifier = Modifier.weight(1f), divider = {}) {
             Tab(
                 selected = selectedPage == 0,
                 onClick = { if (selectedPage != 0) onPageSelected(0) },
@@ -59,38 +60,43 @@ internal fun ForumTabs(
                 text = { Text(stringResource(R.string.tab_forum_good)) },
             )
         }
-        if (selectedPage == 0) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
-                Box {
-                    val sort = stringResource(sortLabels.getOrElse(sortType) { sortLabels.first() })
-                    val sortAction = stringResource(R.string.forum_change_sort)
-                    val sortDescription = stringResource(R.string.search_current_sort, sort)
-                    TextButton(
-                        onClick = { sortMenuOpen = true },
-                        enabled = enabled,
-                        modifier = Modifier.semantics {
-                            contentDescription = sortAction
-                            stateDescription = sortDescription
+        Box(Modifier.padding(horizontal = 12.dp)) {
+            val sort = stringResource(sortLabels.getOrElse(sortType) { sortLabels.first() })
+            val sortAction = stringResource(R.string.forum_change_sort)
+            val sortDescription = stringResource(R.string.search_current_sort, sort)
+            val latest = selectedPage == 0
+            FilledTonalButton(
+                onClick = { sortMenuOpen = true },
+                enabled = latest && enabled,
+                contentPadding = PaddingValues(horizontal = 10.dp),
+                modifier = Modifier.width(104.dp).semantics {
+                    contentDescription = sortAction
+                    if (latest) stateDescription = sortDescription
+                },
+            ) {
+                Icon(ImageVector.vectorResource(R.drawable.ms_sort), null, Modifier.size(18.dp))
+                val label = if (!latest) "排序" else when (sortType) {
+                    1 -> "发帖"
+                    2 -> "关注"
+                    3 -> "热门"
+                    else -> "回复"
+                }
+                Text(label, Modifier.padding(horizontal = 4.dp), maxLines = 1)
+                Icon(ImageVector.vectorResource(R.drawable.ms_arrow_drop_down), null, Modifier.size(18.dp))
+            }
+            DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
+                sortLabels.forEachIndexed { value, label ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(label)) },
+                        onClick = {
+                            sortMenuOpen = false
+                            if (sortType != value) onSortSelected(value)
                         },
-                    ) {
-                        Icon(ImageVector.vectorResource(R.drawable.ms_sort), null, Modifier.size(18.dp))
-                        Text(sort, Modifier.padding(start = 6.dp))
-                    }
-                    DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
-                        sortLabels.forEachIndexed { value, label ->
-                            DropdownMenuItem(
-                                text = { Text(stringResource(label)) },
-                                onClick = {
-                                    sortMenuOpen = false
-                                    if (sortType != value) onSortSelected(value)
-                                },
-                                modifier = Modifier.semantics { selected = sortType == value },
-                                trailingIcon = {
-                                    if (sortType == value) Icon(ImageVector.vectorResource(R.drawable.ms_check), null)
-                                },
-                            )
-                        }
-                    }
+                        modifier = Modifier.semantics { selected = sortType == value },
+                        trailingIcon = {
+                            if (sortType == value) Icon(ImageVector.vectorResource(R.drawable.ms_check), null)
+                        },
+                    )
                 }
             }
         }

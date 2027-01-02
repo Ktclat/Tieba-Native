@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
@@ -24,6 +25,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.ProvideShouldLoad
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import com.ramcosta.composedestinations.navigation.EmptyDestinationsNavigator
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.litepal.LitePal
 import org.junit.Rule
 import org.junit.Test
@@ -63,11 +65,13 @@ class ForumEntryTest {
         val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
         assertEquals(screen.left, left.left, 1f)
         assertEquals(left.right, right.left, 1f)
-        assertEquals(right.right, screen.right, 1f)
+        assertTrue(right.right < screen.right)
         assertEquals(left.width, right.width, 1f)
 
         val sortButton = compose.onNodeWithContentDescription("更改帖子排序")
-        sortButton.assertDoesNotExist()
+        val control = sortButton.assertIsNotEnabled().fetchSemanticsNode().boundsInRoot
+        assertTrue(control.left >= right.right && control.right <= screen.right)
+        assertEquals(left.center.y, control.center.y, 1f)
         latest.performClick().assertIsSelected()
         val byReply = compose.onNode(hasText("回复时间排序") and isSelected())
         val byPost = compose.onNode(hasText("发贴时间排序") and isSelected())

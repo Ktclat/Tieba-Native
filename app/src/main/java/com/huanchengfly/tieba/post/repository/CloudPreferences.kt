@@ -8,6 +8,7 @@ import com.huanchengfly.tieba.post.api.models.protos.CloudForumQuery
 import com.huanchengfly.tieba.post.api.models.protos.CloudForumRequest
 import com.huanchengfly.tieba.post.api.retrofit.RetrofitTiebaApi
 import com.huanchengfly.tieba.post.utils.AccountUtil
+import com.huanchengfly.tieba.post.toMD5
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -24,21 +25,35 @@ internal fun forumFeedback(id: Long, now: Long): String {
     return """[{"tid":1,"dislike_ids":7,"fid":$id,"click_time":$now}]"""
 }
 
-internal suspend fun CloudChange.submit(owner: String) = withContext(Dispatchers.IO) {
-    check(owner.isNotBlank() && AccountUtil.currentAccount?.uid == owner)
-    val api = RetrofitTiebaApi.OFFICIAL_TIEBA_API
-    val result = when (this@submit) {
+// These endpoints use the web form protocol, without Android client parameters.
+internal fun CloudChange.form(now: Long): Map<String, String> {
+    val fields = when (this) {
         is CloudChange.Forum -> {
             require(id > 0)
-            if (block) api.blockForum(forumFeedback(id, System.currentTimeMillis()))
-            else api.unblockForum(id)
+            if (block) mapOf("dislike" to forumFeedback(id, now), "dislike_from" to "homepage")
+            else mapOf("cuid" to "-", "forum_id" to id.toString())
         }
         is CloudChange.Privacy -> {
             require(fid > 0 && tid > 0 && pid > 0)
-            api.threadPrivacy(fid, tid, pid, if (hide) 1 else 0)
+            mapOf("forum_id" to fid.toString(), "is_hide" to if (hide) "1" else "0",
+                "post_id" to pid.toString(), "thread_id" to tid.toString())
         }
+    } + ("_client_type" to "20")
+    val raw = fields.toSortedMap().entries.joinToString("") { "${it.key}=${it.value}" }
+    return fields + ("sign" to (raw + "36770b1f34c9bbf2e7d1a99d2b82fa9e").toMD5().lowercase())
+}
+
+internal suspend fun CloudChange.submit(owner: String) = withContext(Dispatchers.IO) {
+    val account = checkNotNull(AccountUtil.currentAccount)
+    check(owner.isNotBlank() && account.uid == owner && account.bduss.isNotBlank())
+    val cookie = "BDUSS=${account.bduss}"
+    val api = RetrofitTiebaApi.cloudApi
+    val fields = form(System.currentTimeMillis())
+    val result = when (this@submit) {
+        is CloudChange.Forum -> if (block) api.blockForum(cookie, fields) else api.unblockForum(cookie, fields)
+        is CloudChange.Privacy -> api.threadPrivacy(cookie, fields)
     }.first()
-    check(result.errorCode == 0)
+    check(result.errorCode == 0 && AccountUtil.currentAccount?.uid == owner)
 }
 
 internal suspend fun cloudForums(owner: String, page: Int): CloudForumPage = withContext(Dispatchers.IO) {

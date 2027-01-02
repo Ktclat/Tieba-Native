@@ -3,6 +3,8 @@ package com.huanchengfly.tieba.post
 import com.huanchengfly.tieba.post.api.models.protos.*
 import com.huanchengfly.tieba.post.arch.wrapImmutable
 import com.huanchengfly.tieba.post.models.ThreadHistoryInfoBean
+import com.huanchengfly.tieba.post.repository.CloudChange
+import com.huanchengfly.tieba.post.repository.form
 import com.huanchengfly.tieba.post.repository.forumFeedback
 import com.huanchengfly.tieba.post.repository.forumWireSort
 import com.huanchengfly.tieba.post.ui.common.TextContentRender
@@ -29,6 +31,20 @@ class ReadingToolsTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun invalidForumCannotBeBlocked() { forumFeedback(0, 1) }
+
+    @Test fun unblockUsesWebFormWithoutAppOrAccountFields() {
+        val unblock = CloudChange.Forum(42, "本地测试", false)
+        assertEquals(mapOf("cuid" to "-", "forum_id" to "42", "_client_type" to "20",
+            "sign" to "f84b4155dd7eb8e80aeae33ca0a5f33e"), unblock.form(123))
+        assertEquals(forumFeedback(42, 123), CloudChange.Forum(42, "测试", true).form(123)["dislike"])
+        assertEquals("0", CloudChange.Privacy(42, 33, 55, false).form(123)["is_hide"])
+    }
+
+    @Test fun sharedLinkContainsOnlyTheTitleAndAddress() {
+        val url = "https://tieba.baidu.com/p/123"
+        assertEquals("「标题」\n$url", com.huanchengfly.tieba.post.utils.TiebaUtil.linkText(url, "标题"))
+        assertEquals(url, com.huanchengfly.tieba.post.utils.TiebaUtil.linkText(url, ""))
+    }
 
     @Test fun sortPreservesGoodAndTranslatesReply() {
         assertEquals(listOf(-1, 6, 1, 2, 3), (-1..3).map(::forumWireSort))

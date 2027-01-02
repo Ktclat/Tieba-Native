@@ -15,12 +15,7 @@ object FailureResponseInterceptor : Interceptor {
         if (!response.isSuccessful || body == null || body.contentLength() == 0L) return response
 
         //获取字符集
-        val contentType = body.contentType()
-        val charset = if (contentType == null) {
-            Charsets.UTF_8
-        } else {
-            contentType.charset(Charsets.UTF_8)!!
-        }
+        val charset = body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
 
         val inputStreamReader = body.source().also {
             it.request(Long.MAX_VALUE)
@@ -35,7 +30,8 @@ object FailureResponseInterceptor : Interceptor {
             }.getOrNull()
         } ?: return response
 
-        if (commonResponse.errorCode != null && commonResponse.errorCode != 0) {
+        if (commonResponse.errorCode != 0) {
+            response.close()
             throw TiebaApiException(commonResponse)
         }
         return response

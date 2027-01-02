@@ -4,6 +4,10 @@ package com.huanchengfly.tieba.post.ui.page.photoview
 
 import android.content.ClipData
 import android.content.Intent
+import androidx.compose.ui.platform.LocalContext
+import com.github.panpf.sketch.compose.AsyncImage
+import com.github.panpf.sketch.request.Depth
+import com.github.panpf.sketch.request.DisplayRequest
 import android.view.MotionEvent
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Arrangement
@@ -61,6 +65,7 @@ import kotlinx.coroutines.launch
 @Composable
 private fun ViewPhoto(
     imageUri: String,
+    previewUri: String?,
     modifier: Modifier = Modifier,
     onTap: (offset: Offset) -> Unit = {},
 ) {
@@ -83,6 +88,22 @@ private fun ViewPhoto(
                 state.loadState is LoadState.Started
             }
         }
+        var slow by remember(state) { mutableStateOf(false) }
+        LaunchedEffect(state, showProgress) {
+            slow = false
+            if (showProgress) {
+                kotlinx.coroutines.delay(250)
+                slow = true
+            }
+        }
+        if (!previewUri.isNullOrBlank() && previewUri != imageUri &&
+            state.loadState !is LoadState.Success) {
+            val context = LocalContext.current
+            val preview = remember(previewUri) {
+                DisplayRequest(context, previewUri) { depth(Depth.LOCAL) }
+            }
+            AsyncImage(request = preview, contentDescription = null, modifier = Modifier.fillMaxSize())
+        }
         SketchZoomAsyncImage(
             imageUri = imageUri,
             contentDescription = null,
@@ -93,7 +114,7 @@ private fun ViewPhoto(
         if (state.loadState is LoadState.Error) {
             androidx.compose.material3.FilledTonalButton(onClick = { attempt++ }) { Text("重新加载原图") }
         }
-        if (showProgress) {
+        if (showProgress && slow) {
             Surface(
                 shape = MaterialTheme.shapes.extraLarge,
                 color = MaterialTheme.colorScheme.surfaceContainer,
@@ -258,8 +279,16 @@ class PhotoViewActivity : BaseComposeActivityWithParcelable<PhotoViewData>() {
 
             Box(Modifier.fillMaxSize()) {
                 HorizontalPager(state = pager, key = { items[it].pageKey }) { index ->
+                    val picture = items[index]
+                    // Keep the previous source visible while the remote gallery resolves a larger original.
+                    val initialUri = remember(picture.pageKey) { picture.originUrl }
+                    val launchPreview = initialUri.takeIf { it != picture.originUrl }
+                        ?: intent.getStringExtra(EXTRA_PREVIEW)?.takeIf {
+                            picture.pageKey == -(data.index + 1) && picture.picId == data.picItems.getOrNull(data.index)?.picId
+                        }
                     ViewPhoto(
-                        imageUri = items[index].originUrl,
+                        imageUri = picture.originUrl,
+                        previewUri = launchPreview ?: picture.url,
                         modifier = Modifier.fillMaxSize(),
                         onTap = { finish() },
                     )
@@ -334,6 +363,7 @@ class PhotoViewActivity : BaseComposeActivityWithParcelable<PhotoViewData>() {
     }
 
     companion object {
+        const val EXTRA_PREVIEW = "photo_preview"
         const val EXTRA_PHOTO_VIEW_DATA = "photo_view_data"
     }
 }
