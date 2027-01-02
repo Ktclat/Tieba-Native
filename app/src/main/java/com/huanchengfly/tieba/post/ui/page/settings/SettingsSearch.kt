@@ -23,7 +23,12 @@ private data class SettingLink(val label: Int, val keywords: String, val open: (
 // Precomputed pinyin keeps search offline and avoids a runtime dictionary.
 private fun settingsIndex(predictive: Boolean) = listOfNotNull(
         SettingLink(R.string.fold_replies, "重复 长评论") { HabitSettingsPageDestination(17) },
-        SettingLink(R.string.double_tap_like, "手势 点赞") { HabitSettingsPageDestination(18) },
+        SettingLink(R.string.double_tap_like, "手势 点赞") { HabitSettingsPageDestination(23) },
+        SettingLink(R.string.favorite_alerts, "更新 提醒 消息") { HabitSettingsPageDestination(22) },
+        SettingLink(R.string.preload_gallery, "预加载 大图 WiFi") { HabitSettingsPageDestination(21) },
+        SettingLink(R.string.old_post_days, "反挖坟 隐藏旧帖 帖龄") { HabitSettingsPageDestination(18) },
+        SettingLink(R.string.hide_read_days, "去重 已读过滤") { HabitSettingsPageDestination(20) },
+        SettingLink(R.string.image_budget, "缓存空间 磁盘 容量") { MoreSettingsPageDestination(4) },
         SettingLink(R.string.dim_visited, "已读 淡化") { HabitSettingsPageDestination(15) },
         SettingLink(R.string.prefer_fresh, "未读 推荐去重") { HabitSettingsPageDestination(16) },
         SettingLink(R.string.cloud_forums, "云端 推荐 屏蔽 yunduan") { CloudForumSettingsPageDestination },

@@ -113,7 +113,7 @@ class PersonalizedViewModel @Inject constructor() :
             val metadata = body.thread_personalized.associateBy { it.tid }
             val items = body.thread_list.mapNotNull { thread ->
                 if (thread.ala_info != null || (blockVideo && thread.videoInfo != null)) return@mapNotNull null
-                ThreadItemData(thread = thread.wrapImmutable(), personalized = metadata[thread.id]?.wrapImmutable())
+                ThreadItemData(thread = thread.wrapImmutable(), personalized = metadata[thread.feedId]?.wrapImmutable())
             }
             val prefs = App.INSTANCE.dataStore.data.first()
             if (prefs[RecordBrowsingHistoryKey] == false || prefs[booleanPreferencesKey("preferFresh")] != true) {
@@ -198,7 +198,7 @@ sealed interface PersonalizedPartialChange : PartialChange<PersonalizedUiState> 
         ): ImmutableList<ThreadItemData> {
             return map {
                 val (threadInfo) = it.thread
-                val newThreadInfo = if (threadInfo.threadId == threadId) {
+                val newThreadInfo = if (threadInfo.feedId == threadId) {
                     if (threadInfo.agree != null) {
                         if (hasAgree != threadInfo.agree.hasAgree) {
                             if (hasAgree == 1) {
@@ -305,9 +305,9 @@ sealed interface PersonalizedPartialChange : PartialChange<PersonalizedUiState> 
                 Start -> oldState.copy(isRefreshing = true, isLoadingMore = false, error = null)
                 is Success -> {
                     val fresh = data.distinctById()
-                    val ids = fresh.mapTo(HashSet()) { it.thread.get { id } }
+                    val ids = fresh.mapTo(HashSet()) { it.thread.get { feedId } }
                     val history = oldState.data.asSequence()
-                        .filterNot { it.thread.get { id } in ids }
+                        .filterNot { it.thread.get { feedId } in ids }
                         .take(REFRESH_HISTORY_LIMIT)
                         .toList()
                     oldState.copy(

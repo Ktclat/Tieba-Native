@@ -16,7 +16,17 @@ import android.content.Intent
 import android.content.Intent.ACTION_VIEW
 import android.net.Uri
 import android.os.Build
-import android.util.Log
+import com.huanchengfly.tieba.post.MainActivityV2
+import com.huanchengfly.tieba.post.dataStore
+import com.huanchengfly.tieba.post.ui.page.threadstore.favoriteRows
+import com.huanchengfly.tieba.post.ui.page.threadstore.hasTrackedUpdate
+import com.huanchengfly.tieba.post.ui.page.threadstore.FavoriteReadingPosition
+import com.huanchengfly.tieba.post.utils.HistoryUtil
+import com.huanchengfly.tieba.post.utils.RecordBrowsingHistoryKey
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
+import retrofit2.awaitResponse
 import androidx.core.app.NotificationCompat
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.utils.AppIconUtil
@@ -25,9 +35,6 @@ import com.huanchengfly.tieba.post.api.TiebaApi
 import com.huanchengfly.tieba.post.api.models.MsgBean
 import com.huanchengfly.tieba.post.pendingIntentFlagImmutable
 import com.huanchengfly.tieba.post.ui.common.theme.utils.ThemeUtils
-import retrofit2.Call
-import retrofit2.Callback
-import retrofit2.Response
 
 class NotifyJobService : JobService() {
     var notificationManager: NotificationManager? = null
@@ -43,94 +50,111 @@ class NotifyJobService : JobService() {
         }
     }
 
+    private var work: Job? = null
+
     override fun onStartJob(params: JobParameters): Boolean {
-        val accountId = AccountUtil.currentAccount?.uid ?: return false
-        if (params.extras.getString(ACCOUNT)?.let { it != accountId } == true) return false
-        Log.i(TAG, "onStartJob")
-        notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (notificationManager != null) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val channelGroup = NotificationChannelGroup(CHANNEL_GROUP, CHANNEL_GROUP_NAME)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    channelGroup.description = "贴吧的各种消息通知"
-                }
-                notificationManager!!.createNotificationChannelGroup(channelGroup)
+        val owner = AccountUtil.currentAccount?.uid ?: return false
+        if (params.extras.getString(ACCOUNT)?.let { it != owner } == true) return false
+        notificationManager = getSystemService(NotificationManager::class.java) ?: return false
+        work?.cancel()
+        work = CoroutineScope(Dispatchers.Main).launch {
+            var retry = false
+            try {
+                notificationManager?.createNotificationChannelGroup(NotificationChannelGroup(CHANNEL_GROUP, CHANNEL_GROUP_NAME))
                 createChannel(CHANNEL_REPLY, CHANNEL_REPLY_NAME)
                 createChannel(CHANNEL_AT, CHANNEL_AT_NAME)
+                try {
+                    val message = TiebaApi.getInstance().msg().awaitResponse().body()
+                    if (owner != AccountUtil.currentAccount?.uid) return@launch
+                    if (message != null) publishMessages(message)
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { retry = true }
+                if (owner == AccountUtil.currentAccount?.uid) checkTrackedFavorites(owner)
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { /* Keep the next scheduled check. */ }
+            finally {
+                if (isActive) jobFinished(params, retry && owner == AccountUtil.currentAccount?.uid)
             }
         }
-        TiebaApi.getInstance().msg().enqueue(object : Callback<MsgBean> {
-            override fun onFailure(call: Call<MsgBean>, t: Throwable) {
-                jobFinished(params, AccountUtil.currentAccount?.uid == accountId)
-            }
-
-            override fun onResponse(call: Call<MsgBean>, response: Response<MsgBean>) {
-                val msgBean = response.body()
-                if (msgBean == null || AccountUtil.currentAccount?.uid != accountId) {
-                    jobFinished(params, false)
-                    return
-                }
-                if (notificationManager != null) {
-                    var total = 0
-                    if ("0" != msgBean.message?.replyMe) {
-                        val replyCount = msgBean.message?.replyMe?.let { Integer.valueOf(it) }
-                        if (replyCount != null) {
-                            total += replyCount
-                        }
-                        sendBroadcast(
-                            Intent()
-                                .setAction(ACTION_NEW_MESSAGE)
-                                .putExtra("channel", CHANNEL_REPLY)
-                                .putExtra("count", replyCount)
-                        )
-                        updateNotification(
-                            getString(
-                                R.string.tips_message_reply,
-                                msgBean.message?.replyMe
-                            ),
-                            ID_REPLY,
-                            CHANNEL_REPLY,
-                            CHANNEL_REPLY_NAME,
-                            Intent(ACTION_VIEW, Uri.parse("tblite://notifications/0"))
-                        )
-                    }
-                    if ("0" != msgBean.message?.atMe) {
-                        val atCount = msgBean.message?.atMe?.let { Integer.valueOf(it) }
-                        if (atCount != null) {
-                            total += atCount
-                        }
-                        sendBroadcast(
-                            Intent()
-                                .setAction(ACTION_NEW_MESSAGE)
-                                .putExtra("channel", CHANNEL_AT)
-                                .putExtra("count", msgBean.message?.atMe)
-                        )
-                        updateNotification(
-                            getString(
-                                R.string.tips_message_at,
-                                msgBean.message?.atMe
-                            ),
-                            ID_AT,
-                            CHANNEL_AT,
-                            CHANNEL_AT_NAME,
-                            Intent(ACTION_VIEW, Uri.parse("tblite://notifications/1"))
-                        )
-                    }
-                    sendBroadcast(
-                        Intent()
-                            .setAction(ACTION_NEW_MESSAGE)
-                            .putExtra("channel", CHANNEL_TOTAL)
-                            .putExtra("count", total)
-                    )
-                }
-                jobFinished(params, false)
-            }
-        })
         return true
     }
 
+    private fun publishMessages(msg: MsgBean) {
+        fun broadcast(channel: String, count: Int) {
+            sendBroadcast(Intent(ACTION_NEW_MESSAGE).setPackage(packageName)
+                .putExtra("channel", channel).putExtra("count", count))
+        }
+        val replies = msg.message?.replyMe?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        val mentions = msg.message?.atMe?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        broadcast(CHANNEL_TOTAL, replies + mentions)
+        if (replies > 0) {
+            broadcast(CHANNEL_REPLY, replies)
+            updateNotification(getString(R.string.tips_message_reply, replies.toString()), ID_REPLY,
+                CHANNEL_REPLY, CHANNEL_REPLY_NAME, Intent(ACTION_VIEW, Uri.parse("tblite://notifications/0")))
+        }
+        if (mentions > 0) {
+            broadcast(CHANNEL_AT, mentions)
+            updateNotification(getString(R.string.tips_message_at, mentions.toString()), ID_AT,
+                CHANNEL_AT, CHANNEL_AT_NAME, Intent(ACTION_VIEW, Uri.parse("tblite://notifications/1")))
+        }
+    }
+
+    private suspend fun checkTrackedFavorites(owner: String) {
+        if (notificationManager?.areNotificationsEnabled() != true) return
+        val settings = dataStore.data.first()
+        if (settings[booleanPreferencesKey("favoriteAlerts")] != true) return
+        val tracking = getSharedPreferences("favorite-tracking-$owner", 0)
+        val targets = tracking.all.keys.toMutableSet()
+        if (targets.isEmpty()) return
+        createChannel("favorites", "收藏追更")
+        if (notificationManager?.getNotificationChannel("favorites")?.importance == NotificationManager.IMPORTANCE_NONE) return
+        val notified = getSharedPreferences("favorite-notified-$owner", 0)
+        // Bound each job and continue at the saved offset for large collections.
+        var offset = notified.getInt("offset", 0)
+        val changes = mutableMapOf<String, Long>()
+        for (page in 1..4) {
+            if (owner != AccountUtil.currentAccount?.uid) return
+            val rows = TiebaApi.getInstance().threadStoreAtOffsetFlow(offset).first().favoriteRows()
+            if (rows.isEmpty()) {
+                offset = 0
+                break
+            }
+            for (row in rows) {
+                if (!targets.remove(row.threadId)) continue
+                val mark = maxOf(tracking.getLong(row.threadId, 0), notified.getLong(row.threadId, 0))
+                if (!row.hasTrackedUpdate(mark, null)) continue
+                val position = if (settings[RecordBrowsingHistoryKey] != false) {
+                    FavoriteReadingPosition.fromHistory(HistoryUtil.latestThreadVisit(row.threadId, HistoryUtil.owner(owner))?.extras)
+                } else null
+                if (row.hasTrackedUpdate(mark, position)) changes[row.threadId] = row.maxPid.toLong()
+            }
+            offset += rows.size
+            if (targets.isEmpty()) {
+                offset = 0
+                break
+            }
+        }
+        if (owner != AccountUtil.currentAccount?.uid) return
+        changes.entries.removeAll { (id, pid) -> !tracking.contains(id) || tracking.getLong(id, 0) >= pid }
+        if (changes.isNotEmpty()) {
+            updateNotification("${changes.size} 个追更帖有新回复", 22, "favorites", "收藏追更",
+                Intent(ACTION_VIEW, Uri.parse("tblite://favorite")))
+        }
+        notified.edit().apply {
+            putInt("offset", offset)
+            changes.forEach { (id, pid) -> putLong(id, pid) }
+        }.apply()
+    }
+
     override fun onStopJob(params: JobParameters): Boolean {
+        work?.cancel()
+        work = null
         return true
+    }
+
+    override fun onDestroy() {
+        work?.cancel()
+        super.onDestroy()
     }
 
     private fun updateNotification(
@@ -152,7 +176,7 @@ class NotifyJobService : JobService() {
                 PendingIntent.getActivity(
                     this,
                     0,
-                    intent,
+                    intent.setClass(this, MainActivityV2::class.java),
                     pendingIntentFlagImmutable()
                 )
             )

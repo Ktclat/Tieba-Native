@@ -85,6 +85,8 @@ import com.huanchengfly.tieba.post.arch.wrapImmutable
 import com.huanchengfly.tieba.post.findActivity
 import com.huanchengfly.tieba.post.goToActivity
 import com.huanchengfly.tieba.post.ui.common.theme.compose.LocalDisplayPreferences
+import com.huanchengfly.tieba.post.ui.models.feedId
+import com.huanchengfly.tieba.post.ui.models.oldPost
 import com.huanchengfly.tieba.post.ui.common.windowsizeclass.WindowWidthSizeClass
 import com.huanchengfly.tieba.post.ui.page.photoview.PhotoViewActivity
 import com.huanchengfly.tieba.post.ui.widgets.compose.video.DefaultVideoPlayerController
@@ -550,7 +552,7 @@ private fun ThreadMedia(
     ThreadMedia(
         forumId = item.get { forumId },
         forumName = item.get { forumName },
-        threadId = item.get { threadId },
+        threadId = item.get { feedId },
         medias = item.getImmutableList { media },
         videoInfo = item.get { videoInfo }?.wrapImmutable(),
         modifier = modifier,
@@ -769,6 +771,11 @@ fun FeedCard(
                 }
 
             ThreadForumInfo(item = item, onClick = onClickForum)
+            val age = LocalDisplayPreferences.current.oldPostDays
+            if (age > 0 && item.get { oldPost(age, System.currentTimeMillis()) }) {
+                Text("旧帖 · 发布已满 ${age} 天", style = Material3Theme.typography.labelMedium,
+                    color = Material3Theme.colorScheme.tertiary)
+            }
             val last = item.get { lastReplyer }?.takeUnless { it.hidesCommentIdentity }
             val name = last?.let { it.nameShow.ifBlank { it.name } }?.takeIf { it.isNotBlank() }
             if (name != null) {

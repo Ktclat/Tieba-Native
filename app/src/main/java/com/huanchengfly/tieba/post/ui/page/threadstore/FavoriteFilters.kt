@@ -98,3 +98,10 @@ internal fun ThreadStoreInfo.threadDestination(
         extra = if (maxPost != null && maxFloor != null) ThreadPageFromStoreExtra(maxPost, maxFloor) else null,
     )
 }
+
+
+internal fun ThreadStoreInfo.hasTrackedUpdate(baseline: Long?, position: FavoriteReadingPosition?): Boolean {
+    val latest = maxPid?.toLongOrNull() ?: return false
+    return isDeleted != "1" && baseline != null && baseline > 0 &&
+        latest > baseline && latest > (position?.postId ?: 0L)
+}

@@ -310,7 +310,8 @@ fun ForumThreadListPage(
         prop1 = ForumThreadListUiState::threadList,
         initial = persistentListOf()
     )
-    val visible = rememberVisibleItems(threadList) { blocksThread(it.thread.get()) }
+    val eligible = rememberVisibleItems(threadList) { blocksThread(it.thread.get()) }
+    val visible = if (isGood) eligible else com.huanchengfly.tieba.post.ui.models.filteredFeed(eligible)
     val threadListIds by viewModel.uiState.collectPartialAsState(
         prop1 = ForumThreadListUiState::threadListIds,
         initial = persistentListOf()
@@ -365,7 +366,7 @@ fun ForumThreadListPage(
                     onItemClicked = {
                         navigator.navigate(
                             ThreadPageDestination(
-                                it.threadId,
+                                it.feedId,
                                 forumId = it.forumId,
                                 threadInfo = it
                             )
@@ -374,7 +375,7 @@ fun ForumThreadListPage(
                     onItemReplyClicked = {
                         navigator.navigate(
                             ThreadPageDestination(
-                                it.threadId,
+                                it.feedId,
                                 forumId = it.forumId,
                                 scrollToReply = true
                             )
@@ -383,7 +384,7 @@ fun ForumThreadListPage(
                     onAgree = {
                         viewModel.send(
                             ForumThreadListUiIntent.Agree(
-                                it.threadId,
+                                it.feedId,
                                 it.firstPostId,
                                 it.agree?.hasAgree ?: 0
                             )

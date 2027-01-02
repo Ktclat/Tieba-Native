@@ -105,8 +105,10 @@ internal fun PersonalizedFeed(
 ) {
     val navigator = LocalNavigator.current
     val (isRefreshing, isLoadingMore, error, currentPage, data, hiddenThreadIds, refreshPosition) = state
-    val visible = rememberVisibleItems(data) { blocksThread(it.thread.get()) }
-    val refreshBoundary = data.getOrNull(refreshPosition - 1)?.thread?.get { id }
+    val eligible = rememberVisibleItems(data) { blocksThread(it.thread.get()) }
+    val visits = com.huanchengfly.tieba.post.ui.models.feedVisits(eligible)
+    val visible = com.huanchengfly.tieba.post.ui.models.filteredFeed(eligible, visits, state.refreshVersion)
+    val refreshBoundary = data.getOrNull(refreshPosition - 1)?.thread?.get { feedId }
     val loadMore = { send(PersonalizedUiIntent.LoadMore(currentPage + 1)) }
     val isEmpty = data.isEmpty()
     val isError = error != null && isEmpty
@@ -159,6 +161,7 @@ internal fun PersonalizedFeed(
                 FeedList(
                     state = lazyListState,
                     dataProvider = { visible },
+                    visits = visits,
                     filteredAll = data.isNotEmpty() && visible.isEmpty(),
                     onLoadMore = if (isLoadingMore || isRefreshing) null else loadMore,
                     refreshBoundary = refreshBoundary,
@@ -166,7 +169,7 @@ internal fun PersonalizedFeed(
                     onItemClick = {
                         navigator.navigate(
                             ThreadPageDestination(
-                                it.id,
+                                it.feedId,
                                 it.forumId,
                                 threadInfo = it
                             )
@@ -175,7 +178,7 @@ internal fun PersonalizedFeed(
                     onItemReplyClick = {
                         navigator.navigate(
                             ThreadPageDestination(
-                                it.id,
+                                it.feedId,
                                 it.forumId,
                                 scrollToReply = true
                             )
@@ -184,7 +187,7 @@ internal fun PersonalizedFeed(
                     onAgree = {
                         send(
                             PersonalizedUiIntent.Agree(
-                                it.threadId,
+                                it.feedId,
                                 it.firstPostId,
                                 it.agree?.hasAgree ?: 0
                             )
@@ -194,7 +197,7 @@ internal fun PersonalizedFeed(
                         send(
                             PersonalizedUiIntent.Dislike(
                                 item.forumInfo?.id ?: 0,
-                                item.threadId,
+                                item.feedId,
                                 reasons,
                                 clickTime
                             )
@@ -238,6 +241,7 @@ private fun BoxScope.RefreshTip(refreshCount: Int) {
 private fun FeedList(
     state: LazyListState,
     dataProvider: () -> ImmutableList<ThreadItemData>,
+    visits: Map<Long, com.huanchengfly.tieba.post.models.ThreadHistoryInfoBean>,
     filteredAll: Boolean,
     onLoadMore: (() -> Unit)?,
     refreshBoundary: Long?,
@@ -254,7 +258,6 @@ private fun FeedList(
     val hiddenIds = hiddenThreadIdsProvider()
     val hiddenThreadIds = remember(hiddenIds) { hiddenIds.toHashSet() }
 
-    val visits = com.huanchengfly.tieba.post.ui.models.feedVisits(data)
     MyLazyColumn(
         contentPadding = PaddingValues(bottom = LocalFloatingFeedClearance.current),
         state = state,
@@ -264,7 +267,7 @@ private fun FeedList(
         if (filteredAll) item { FilteredPageNotice(onLoadMore) }
         itemsIndexed(
             items = data,
-            key = { _, (item) -> "${item.get { id }}" },
+            key = { _, (item) -> "${item.get { feedId }}" },
             contentType = { _, (item) ->
                 when {
                     item.get { videoInfo } != null -> "Video"
@@ -274,8 +277,8 @@ private fun FeedList(
                 }
             }
         ) { _, (item, blocked, personalized, hidden) ->
-            val isHidden = hidden || item.get { threadId } in hiddenThreadIds
-            val isRefreshPosition = item.get { id } == refreshBoundary
+            val isHidden = hidden || item.get { feedId } in hiddenThreadIds
+            val isRefreshPosition = item.get { feedId } == refreshBoundary
             Container {
                 AnimatedVisibility(
                     visible = !isHidden,

@@ -465,6 +465,11 @@ class MainActivityV2 : BaseComposeActivity() {
             TranslucentThemeBackground(modifier = Modifier.fillMaxSize()) {
                 val navController = rememberNavController()
                 val currentDestination by navController.currentDestinationAsState()
+                LaunchedEffect(currentDestination) {
+                    com.huanchengfly.tieba.post.utils.LocalCrashes.recordScreen(
+                        currentDestination?.javaClass?.simpleName ?: "Main"
+                    )
+                }
 
                 CompositionLocalProvider(
                     LocalThreadTabs provides rememberThreadTabs(LocalAccount.current?.uid),

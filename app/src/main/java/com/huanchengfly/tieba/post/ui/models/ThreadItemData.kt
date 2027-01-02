@@ -19,9 +19,5 @@ data class ThreadItemData(
 )
 
 fun List<ThreadItemData>.distinctById(): ImmutableList<ThreadItemData> {
-    return distinctBy {
-        it.thread.get {
-            id
-        }
-    }.toImmutableList()
+    return distinctBy { it.thread.get { feedId } }.toImmutableList()
 }

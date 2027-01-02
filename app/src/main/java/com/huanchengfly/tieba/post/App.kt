@@ -331,6 +331,14 @@ class App : Application(), SketchFactory {
     }
 
     override fun createSketch(): Sketch = Sketch.Builder(this).apply {
+        val limit = getSharedPreferences("image-storage", MODE_PRIVATE).getInt("limitMB", 0)
+        if (limit in listOf(128, 256, 512, 1024)) {
+            val bytes = limit * 1024L * 1024L
+            downloadCache(com.github.panpf.sketch.cache.internal.LruDiskCache.ForDownloadBuilder(this@App)
+                .maxSize(bytes * 3 / 4).build())
+            resultCache(com.github.panpf.sketch.cache.internal.LruDiskCache.ForResultBuilder(this@App)
+                .maxSize(bytes / 4).build())
+        }
         httpStack(OkHttpStack.Builder().apply {
             connectTimeoutMillis(10_000)
             readTimeoutMillis(20_000)

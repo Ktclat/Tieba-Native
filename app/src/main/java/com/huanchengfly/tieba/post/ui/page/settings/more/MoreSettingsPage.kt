@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 package com.huanchengfly.tieba.post.ui.page.settings.more
 
 import androidx.compose.foundation.layout.fillMaxSize
@@ -65,11 +66,57 @@ fun MoreSettingsPage(
         val snackbarHostState = LocalSnackbarHostState.current
         val context = LocalContext.current
         var cacheSize by remember { mutableStateOf("计算中…") }
+        var parts by remember { mutableStateOf(emptyMap<ImageCacheUtil.Part, Long>()) }
+        var confirmClear by remember { mutableStateOf(false) }
         var clearing by remember { mutableStateOf(false) }
         LaunchedEffect(clearing) {
-            if (!clearing) cacheSize = try { ImageCacheUtil.getCacheSize(context) }
+            if (!clearing) cacheSize = try {
+                parts = ImageCacheUtil.sizes(context)
+                android.text.format.Formatter.formatFileSize(context, parts.values.sum())
+            }
                 catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (_: Exception) { "暂不可用" }
+        }
+        if (confirmClear) {
+            var selected by remember { mutableStateOf(ImageCacheUtil.Part.entries.toSet()) }
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { confirmClear = false },
+                title = { Text("清理图片缓存") },
+                text = {
+                    androidx.compose.foundation.layout.Column {
+                        Text("不会删除离线帖子、草稿或相册图片。")
+                        ImageCacheUtil.Part.entries.forEach { part ->
+                            androidx.compose.material3.ListItem(
+                                headlineContent = { Text(part.title) },
+                                supportingContent = { Text(android.text.format.Formatter.formatFileSize(context, parts[part] ?: 0L)) },
+                                trailingContent = {
+                                    androidx.compose.material3.Checkbox(part in selected, { enabled ->
+                                        selected = if (enabled) selected + part else selected - part
+                                    })
+                                }
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(enabled = selected.isNotEmpty(), onClick = {
+                        confirmClear = false
+                        val requested = selected
+                        coroutineScope.launch {
+                            if (clearing) return@launch
+                            clearing = true
+                            val message = try {
+                                ImageCacheUtil.clear(context, requested)
+                                context.getString(R.string.toast_clear_picture_cache_success)
+                            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                            catch (_: Exception) { "部分缓存未能清除" }
+                            finally { clearing = false }
+                            snackbarHostState.showSnackbar(message)
+                        }
+                    }) { Text("清理") }
+                },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmClear = false }) { Text("取消") } }
+            )
         }
         PrefsScreen(
             highlight = highlight,
@@ -133,19 +180,7 @@ fun MoreSettingsPage(
                     },
                     enabled = !clearing,
                     title = stringResource(id = R.string.title_clear_picture_cache),
-                    onClick = {
-                        coroutineScope.launch {
-                            if (clearing) return@launch
-                            clearing = true
-                            val message = try {
-                                ImageCacheUtil.clearImageAllCache(context)
-                                context.getString(R.string.toast_clear_picture_cache_success)
-                            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                            catch (_: Exception) { "部分缓存未能清除" }
-                            finally { clearing = false }
-                            snackbarHostState.showSnackbar(message)
-                        }
-                    },
+                    onClick = { confirmClear = true },
                     summary = stringResource(id = R.string.tip_cache, cacheSize)
                 )
             }
@@ -166,6 +201,16 @@ fun MoreSettingsPage(
                         navigator.navigate(AboutPageDestination)
                     },
                     summary = stringResource(id = R.string.tip_about, BuildConfig.VERSION_NAME)
+                )
+            }
+            prefsItem {
+                com.huanchengfly.tieba.post.ui.common.prefs.widgets.ListPref(
+                    key = "imageCacheBudget", title = stringResource(R.string.image_budget),
+                    entries = mapOf("0" to "自动", "128" to "128 MB", "256" to "256 MB", "512" to "512 MB", "1024" to "1 GB"),
+                    defaultValue = "0", useSelectedAsSummary = true,
+                    onValueChange = { value ->
+                        context.getSharedPreferences("image-storage", 0).edit().putInt("limitMB", value.toInt()).apply()
+                    },
                 )
             }
         }

@@ -17,9 +17,7 @@ object FailureResponseInterceptor : Interceptor {
         //获取字符集
         val charset = body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
 
-        val inputStreamReader = body.source().also {
-            it.request(Long.MAX_VALUE)
-        }.buffer.clone().inputStream().reader(charset)
+        val inputStreamReader = body.source().peek().inputStream().reader(charset)
 
         val commonResponse = inputStreamReader.use {
             runCatching {

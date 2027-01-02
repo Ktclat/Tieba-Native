@@ -349,6 +349,28 @@ fun HabitSettingsPage(
                     summary = { "折叠重复文字以及超过 500 字的评论，可单独展开" }, defaultChecked = false)
             }
             prefsItem {
+                ListPref(key = "oldPostDays", title = stringResource(R.string.old_post_days),
+                    entries = mapOf("0" to "关闭", "30" to "30 天", "90" to "90 天", "180" to "180 天", "365" to "365 天"),
+                    defaultValue = "0", useSelectedAsSummary = true)
+            }
+            prefsItem {
+                SwitchPref(key = "hideOldPosts", title = "隐藏旧帖",
+                    summary = { "设置期限后生效。关闭时只标记，置顶帖和精华页不受影响" }, defaultChecked = false)
+            }
+            prefsItem {
+                ListPref(key = "hideReadDays", title = stringResource(R.string.hide_read_days),
+                    entries = mapOf("0" to "关闭", "1" to "24 小时", "7" to "7 天", "30" to "30 天"),
+                    defaultValue = "0", useSelectedAsSummary = true)
+            }
+            prefsItem {
+                SwitchPref(key = "preloadGallery", title = stringResource(R.string.preload_gallery),
+                    summary = { "在大图页停留时缓存前后一张原图，可能增加流量消耗" }, defaultChecked = false)
+            }
+            prefsItem {
+                SwitchPref(key = "favoriteAlerts", title = stringResource(R.string.favorite_alerts),
+                    summary = { "长按收藏帖开启追更，系统定期联网检查更新。需允许通知" }, defaultChecked = false)
+            }
+            prefsItem {
                 SwitchPref(key = "doubleTapLike", title = stringResource(R.string.double_tap_like),
                     summary = { "双击评论正文点赞，单击仍可回复" }, defaultChecked = false)
             }

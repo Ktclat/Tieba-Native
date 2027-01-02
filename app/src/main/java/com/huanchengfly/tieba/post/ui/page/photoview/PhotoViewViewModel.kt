@@ -150,6 +150,27 @@ internal class PhotoViewViewModel(
         }
     }
 
+    // Enumerate metadata on demand without replacing the currently visible pager or its anchor.
+    suspend fun enumeratePhotos(snapshot: PhotoViewUiState, progress: (List<PhotoViewItem>) -> Unit) {
+        val request = snapshot.loadPicPageData ?: return
+        val total = snapshot.totalAmount
+        val pages = snapshot.data.associateByTo(sortedMapOf()) { it.overallIndex }
+        if (pages.isEmpty()) return
+        for (previous in listOf(true, false)) {
+            while (if (previous) pages.firstKey() > 1 else pages.lastKey() < total) {
+                val edge = pages.getValue(if (previous) pages.firstKey() else pages.lastKey())
+                val response = fetch(request, edge.picId, edge.overallIndex, previous)
+                val incoming = response.picList.toPhotoViewItems()
+                for (photo in incoming) {
+                    if (photo.overallIndex in 1..total) pages.putIfAbsent(photo.overallIndex, photo)
+                }
+                val boundary = if (previous) pages.firstKey() else pages.lastKey()
+                if (boundary == edge.overallIndex) break
+                progress(pages.values.toList())
+            }
+        }
+    }
+
     fun initialPage(): Int {
         val items = state.value.data
         val key = saved.get<Int>("viewedKey")

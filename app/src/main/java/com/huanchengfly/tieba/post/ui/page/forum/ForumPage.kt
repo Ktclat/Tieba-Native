@@ -376,6 +376,8 @@ internal fun ForumContent(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     val context = LocalContext.current
+    val keepOldKey = remember(forumName) { booleanPreferencesKey("forumKeepOld:$forumName") }
+    val keepOld by context.dataStore.collectPreferenceAsState(keepOldKey, false)
     val textOnlyKey = remember(forumName) { booleanPreferencesKey("forumTextOnly:$forumName") }
     val textOnly by context.dataStore.collectPreferenceAsState(textOnlyKey, false)
     val forumInfo = state.forum
@@ -549,6 +551,15 @@ internal fun ForumContent(
                                     dismiss()
                                 }
                             )
+                            if (LocalDisplayPreferences.current.oldPostDays > 0) {
+                                DropdownMenuItem(
+                                    text = { Text(if (keepOld) "本吧跟随旧帖设置" else "本吧不过滤旧帖") },
+                                    onClick = {
+                                        coroutineScope.launch { context.dataStore.edit { it[keepOldKey] = !keepOld } }
+                                        dismiss()
+                                    }
+                                )
+                            }
                             if (forumInfo?.get { is_like == 1 } == true && account != null) {
                                 DropdownMenuItem(
                                     text = { Text(text = stringResource(id = R.string.title_unfollow)) },
@@ -767,7 +778,10 @@ internal fun ForumContent(
                                 ) { tab ->
                                     val display = LocalDisplayPreferences.current
                                     CompositionLocalProvider(
-                                        LocalDisplayPreferences provides if (textOnly) display.copy(hideMedia = true) else display
+                                        LocalDisplayPreferences provides display.copy(
+                                            hideMedia = textOnly || display.hideMedia,
+                                            oldPostDays = if (keepOld || tab == 1) 0 else display.oldPostDays,
+                                        )
                                     ) {
                                         ForumThreadListPage(
                                             forumId = forumInfo.get { id },

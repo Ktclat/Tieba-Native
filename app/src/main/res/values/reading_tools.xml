@@ -8,4 +8,9 @@
     <string name="fold_replies">折叠长评论和重复评论</string>
     <string name="double_tap_like">双击评论点赞</string>
     <string name="favorite_filter_updates">有更新</string>
+    <string name="old_post_days">旧帖标记期限</string>
+    <string name="hide_read_days">推荐刷新时隐藏已读且无新增回复的帖子</string>
+    <string name="image_budget">图片缓存上限（重启生效）</string>
+    <string name="favorite_alerts">收藏追更通知</string>
+    <string name="preload_gallery">Wi-Fi 下预加载相邻图片</string>
 </resources>

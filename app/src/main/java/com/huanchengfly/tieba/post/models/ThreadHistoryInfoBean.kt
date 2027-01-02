@@ -9,4 +9,5 @@ data class ThreadHistoryInfoBean(
     val forumName: String? = null,
     val floor: String? = null,
     val replyCount: Int? = null,
+    @Transient val visitedAt: Long = 0,
 ) : BaseBean()

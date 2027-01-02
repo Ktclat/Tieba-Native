@@ -4,6 +4,18 @@ package com.huanchengfly.tieba.post.ui.page.photoview
 
 import android.content.ClipData
 import android.content.Intent
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.TextButton
+import com.github.panpf.sketch.request.DownloadRequest
+import com.github.panpf.sketch.request.execute
+import com.huanchengfly.tieba.post.utils.NetworkUtil
+import com.huanchengfly.tieba.post.ui.common.theme.compose.LocalDisplayPreferences
 import androidx.compose.ui.platform.LocalContext
 import com.github.panpf.sketch.compose.AsyncImage
 import com.github.panpf.sketch.request.Depth
@@ -206,8 +218,14 @@ class PhotoViewActivity : BaseComposeActivityWithParcelable<PhotoViewData>() {
         var sharing by remember { mutableStateOf(false) }
         var saving by remember { mutableStateOf(false) }
 
+        var selection by remember { mutableStateOf<PhotoViewUiState?>(null) }
+        selection?.let { snapshot ->
+            GallerySelection(snapshot, viewModel, { selection = null }) { urls ->
+                selection = null
+                batch = urls
+            }
+        }
         details?.let { selected ->
-            val urls = remember(items) { batchPhotoUrls(items) }
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { details = null },
                 title = { Text("图片详情") },
@@ -216,15 +234,15 @@ class PhotoViewActivity : BaseComposeActivityWithParcelable<PhotoViewData>() {
                         "第 ${selected.overallIndex} 张 · 已加载 ${items.size} 张",
                         selected.picId.takeIf { it.isNotBlank() }?.let { "图片 ID  $it" },
                         selected.postId?.takeIf { it > 0 }?.let { "来源帖子  $it" },
-                        if (urls.size > 1) "批量保存将下载已加载的原图，重复地址只保存一次。" else null,
+                        if (state.totalAmount > 1) "可选取图片或加载全帖图片列表，确认后才下载原图。" else null,
                     )
                     Text(info.joinToString("\n"))
                 },
                 confirmButton = {
-                    if (urls.size > 1) androidx.compose.material3.TextButton(
+                    if (state.totalAmount > 1) TextButton(
                         enabled = !saving,
-                        onClick = { details = null; batch = urls }
-                    ) { Text("保存 ${urls.size} 张原图") }
+                        onClick = { details = null; selection = state }
+                    ) { Text("批量保存") }
                 },
                 dismissButton = { androidx.compose.material3.TextButton(onClick = { details = null }) { Text("关闭") } },
             )
@@ -277,6 +295,21 @@ class PhotoViewActivity : BaseComposeActivityWithParcelable<PhotoViewData>() {
                 }
             }
 
+            val preload = LocalDisplayPreferences.current.preloadGallery
+            LaunchedEffect(preload, current?.pageKey, pager.isScrollInProgress, items.size) {
+                if (!preload || pager.isScrollInProgress) return@LaunchedEffect
+                kotlinx.coroutines.delay(450)
+                val index = items.indexOfFirst { it.pageKey == current?.pageKey }
+                if (index < 0) return@LaunchedEffect
+                for (adjacent in listOf(index + 1, index - 1)) {
+                    val url = items.getOrNull(adjacent)?.originUrl ?: continue
+                    if (!url.startsWith("https://") || !NetworkUtil.isWifiConnected(this@PhotoViewActivity)) continue
+                    try {
+                        DownloadRequest(this@PhotoViewActivity, url).execute()
+                    } catch (e: CancellationException) { throw e }
+                    catch (_: java.io.IOException) { break }
+                }
+            }
             Box(Modifier.fillMaxSize()) {
                 HorizontalPager(state = pager, key = { items[it].pageKey }) { index ->
                     val picture = items[index]
@@ -350,6 +383,7 @@ class PhotoViewActivity : BaseComposeActivityWithParcelable<PhotoViewData>() {
     }
 
     override fun onCreateContent(systemUiController: SystemUiController) {
+        com.huanchengfly.tieba.post.utils.LocalCrashes.recordScreen("PhotoViewActivity")
         systemUiController.isSystemBarsVisible = false
     }
 
@@ -366,4 +400,61 @@ class PhotoViewActivity : BaseComposeActivityWithParcelable<PhotoViewData>() {
         const val EXTRA_PREVIEW = "photo_preview"
         const val EXTRA_PHOTO_VIEW_DATA = "photo_view_data"
     }
+}
+
+@Composable
+private fun GallerySelection(
+    snapshot: PhotoViewUiState,
+    viewModel: PhotoViewViewModel,
+    close: () -> Unit,
+    save: (List<String>) -> Unit,
+) {
+    var photos by remember { mutableStateOf<List<PhotoViewItem>>(snapshot.data) }
+    var excluded by remember { mutableStateOf(emptySet<String>()) }
+    var loading by remember { mutableStateOf(false) }
+    var incomplete by remember { mutableStateOf(false) }
+    val urls = remember(photos) { batchPhotoUrls(photos) }
+    val selected = remember(urls, excluded) { urls.filterNot(excluded::contains) }
+    if (loading) LaunchedEffect(snapshot) {
+        try {
+            viewModel.enumeratePhotos(snapshot) { photos = it }
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { /* The partial selection remains usable. */ }
+        finally {
+            incomplete = photos.size < snapshot.totalAmount
+            loading = false
+        }
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = close,
+        title = { Text("批量保存原图") },
+        text = {
+            Column {
+                Text("已获取 ${photos.size} / ${snapshot.totalAmount} 张，重复地址只保存一次")
+                if (loading) androidx.compose.material3.LinearProgressIndicator()
+                if (incomplete) Text("部分图片暂不可用，可重试或只保存已获取的图片。")
+                if (!loading && photos.size < snapshot.totalAmount && snapshot.loadPicPageData != null) {
+                    TextButton(onClick = { loading = true }) { Text(if (incomplete) "重新加载" else "加载全帖图片列表") }
+                }
+                TextButton(enabled = !loading, onClick = {
+                    excluded = if (selected.isEmpty()) emptySet() else urls.toSet()
+                }) { Text(if (selected.isEmpty()) "全选" else "清空选择") }
+                LazyColumn(Modifier.heightIn(max = 260.dp)) {
+                    items(photos, key = { it.overallIndex }) { picture ->
+                        val url = picture.originUrl
+                        val checked = url !in excluded
+                        Row(Modifier.fillMaxWidth().toggleable(checked, enabled = !loading) {
+                            excluded = if (it) excluded - url else excluded + url
+                        }, verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked, onCheckedChange = null, modifier = Modifier.padding(12.dp))
+                            Text("第 ${picture.overallIndex} 张")
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(enabled = !loading && selected.isNotEmpty(),
+            onClick = { save(selected) }) { Text("保存 ${selected.size} 张") } },
+        dismissButton = { TextButton(onClick = close) { Text(if (loading) "停止并关闭" else "取消") } },
+    )
 }

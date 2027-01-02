@@ -753,6 +753,14 @@ class PixelForumGalleryTest {
         awaitForeground(target.packageName, "1 / 2")
         compose.onNodeWithText("1 / 2").assertIsDisplayed()
         capture("gallery-first", Color.rgb(247, 245, 237))
+        tapText("1 / 2")
+        tapText("批量保存")
+        awaitText("保存 2 张")
+        tapText("第 2 张")
+        awaitText("保存 1 张")
+        capture("gallery-selection")
+        tapText("取消")
+        awaitForeground(target.packageName, "1 / 2")
         val metrics = target.resources.displayMetrics
         val x = metrics.widthPixels
         val y = metrics.heightPixels / 2

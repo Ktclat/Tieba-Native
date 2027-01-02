@@ -201,6 +201,12 @@ private fun AccountFavorites(
                 }
             }
         },
+        onLatest = { info ->
+            info.maxPid?.toLongOrNull()?.takeIf { it > 0 }?.let { pid ->
+                info.threadDestination(FavoriteReadingPosition(pid, null, false), false, false)
+                    ?.let { navigator.navigate(it) }
+            }
+        },
         onUserClick = { navigator.navigate(UserProfilePageDestination(it)) },
         onDelete = viewModel::delete,
         modifier = modifier,
@@ -220,9 +226,26 @@ internal fun FavoriteListContent(
     modifier: Modifier = Modifier,
     knownHistory: Set<String>? = null,
     defaultOnlyAuthor: Boolean = false,
+    onLatest: ((ThreadStoreBean.ThreadStoreInfo) -> Unit)? = null,
 ) {
     val owner = LocalAccount.current?.uid
     val context = LocalContext.current
+    val tracking = remember(owner) { context.getSharedPreferences("favorite-tracking-$owner", 0) }
+    var tracked by remember(owner) { mutableStateOf(tracking.all.mapNotNull { (id, value) ->
+        (value as? Long)?.let { id to it }
+    }.toMap()) }
+    var watchOnly by remember(owner) { mutableStateOf(false) }
+    fun track(id: String, pid: Long?) {
+        context.getSharedPreferences("favorite-notified-$owner", 0).edit().remove(id).putInt("offset", 0).apply()
+        if (pid == null) {
+            tracking.edit().remove(id).apply()
+            tracked = tracked - id
+            if (tracked.isEmpty()) watchOnly = false
+        } else {
+            tracking.edit().putLong(id, pid).apply()
+            tracked = tracked + (id to pid)
+        }
+    }
     val storage = remember(owner) { context.getSharedPreferences("favorite-folders-$owner", 0) }
     var folders by remember(owner) { mutableStateOf(storage.all.mapValues { it.value as? String ?: "" }) }
     var folder by remember(owner) { mutableStateOf<String?>(null) }
@@ -283,14 +306,20 @@ internal fun FavoriteListContent(
         }
     }
     val awaitingHistory = filter != FavoriteFilter.ALL && knownHistory != null && allowed.any { it.threadId !in knownHistory }
-    val visible = remember(allowed, query, filter, positions, knownHistory, folders, folder) {
+    val updates = remember(allowed, tracked, progress) {
+        allowed.filter { it.hasTrackedUpdate(tracked[it.threadId], progress[it.threadId]) }
+            .mapTo(hashSetOf()) { it.threadId }
+    }
+    val visible = remember(allowed, query, filter, positions, knownHistory, folders, folder, tracked, watchOnly, updates) {
         allowed.filter {
+            (!watchOnly || it.threadId in tracked) &&
             (folder == null || folders[it.threadId] == folder) &&
             (filter == FavoriteFilter.ALL || knownHistory == null || it.threadId in knownHistory) &&
-                it.matchesFavoriteQuery(query) && filter.matches(it, positions[it.threadId])
-        }
+                it.matchesFavoriteQuery(query) && (filter.matches(it, positions[it.threadId]) ||
+                    (filter == FavoriteFilter.UPDATED && it.threadId in updates))
+        }.let { rows -> if (watchOnly) rows.sortedByDescending { it.threadId in updates } else rows }
     }
-    val filtering = folder != null || query.isNotEmpty() || filter != FavoriteFilter.ALL
+    val filtering = watchOnly || folder != null || query.isNotEmpty() || filter != FavoriteFilter.ALL
     val scanning = filtering || (allowed.isEmpty() && state.nextOffset > 0)
     val scanNext = scanning && state.hasMore && !state.isRefreshing && !state.isLoadingMore && state.error == null
     LaunchedEffect(scanNext, state.nextOffset) {
@@ -312,6 +341,10 @@ internal fun FavoriteListContent(
                     TextButton(onClick = { selecting = !selecting; checked = emptySet() }) {
                         Text(if (selecting) "取消" else "整理")
                     }
+                }
+                if (tracked.isNotEmpty()) item {
+                    FilterChip(selected = watchOnly, onClick = { watchOnly = !watchOnly },
+                        label = { Text(if (updates.isEmpty()) "追更" else "追更 · ${updates.size} 有更新") })
                 }
                 if (selecting) {
                     item { TextButton(onClick = { choosing = true }, enabled = checked.isNotEmpty()) {
@@ -337,7 +370,7 @@ internal fun FavoriteListContent(
             }
         }
         Box(Modifier.fillMaxSize().pullToRefresh(isRefreshing = state.isRefreshing, state = pull, onRefresh = onRefresh)) {
-            val lazyState = key(query, filter, folder) { rememberLazyListState() }
+            val lazyState = key(query, filter, folder, watchOnly) { rememberLazyListState() }
             LoadMoreLayout(
                 isLoading = state.isLoadingMore, onLoadMore = onLoadMore, loadEnd = !state.hasMore,
                 lazyListState = lazyState, isEmpty = visible.isEmpty(),
@@ -353,6 +386,12 @@ internal fun FavoriteListContent(
                             if (selecting) androidx.compose.material3.Checkbox(info.threadId in checked, { toggle() })
                             StoreItem(
                                 info = info, position = position,
+                                tracking = info.threadId in tracked,
+                                updated = info.threadId in updates,
+                                onTrack = if (owner != null) { enable ->
+                                    track(info.threadId, if (enable) info.maxPid?.toLongOrNull() else null)
+                                } else null,
+                                onLatest = onLatest?.let { open -> { open(info) } },
                                 onUserClick = { info.author?.lzUid?.toLongOrNull()?.let(onUserClick) },
                                 onClick = { if (selecting) toggle() else onOpen(info, position) },
                                 onDelete = { onDelete(info.threadId) },
@@ -401,6 +440,10 @@ internal fun FavoriteListContent(
 private fun StoreItem(
     info: ThreadStoreBean.ThreadStoreInfo,
     position: FavoriteReadingPosition?,
+    tracking: Boolean,
+    updated: Boolean,
+    onTrack: ((Boolean) -> Unit)?,
+    onLatest: (() -> Unit)?,
     onUserClick: () -> Unit,
     onDelete: () -> Unit,
     onClick: () -> Unit,
@@ -408,11 +451,22 @@ private fun StoreItem(
 ) {
     val hasUpdate = remember(info) { (info.count?.toLongOrNull() ?: 0) > 0 && (info.postNo?.toLongOrNull() ?: 0) > 0 }
     val isDeleted = remember(info) { info.isDeleted == "1" }
+    val menu = com.huanchengfly.tieba.post.ui.widgets.compose.rememberMenuState()
+    val valid = !isDeleted && (info.maxPid?.toLongOrNull() ?: 0) > 0
     LongClickMenu(
+        menuState = menu,
         menuContent = {
+            if (onTrack != null && (tracking || valid)) {
+                DropdownMenuItem(text = { Text(if (tracking) "取消追更" else "追更此帖") },
+                    onClick = { menu.dismiss(); onTrack(!tracking) })
+                if (updated) DropdownMenuItem(text = { Text("标记为已读") },
+                    onClick = { menu.dismiss(); onTrack(true) })
+            }
+            if (valid && onLatest != null) DropdownMenuItem(text = { Text("跳到最新回复") },
+                onClick = { menu.dismiss(); onLatest() })
             DropdownMenuItem(
                 text = { Text(text = stringResource(id = R.string.title_collect_on)) },
-                onClick = onDelete,
+                onClick = { menu.dismiss(); onDelete() },
             )
         },
         onClick = onClick
@@ -441,12 +495,18 @@ private fun StoreItem(
                     )
                 },
                 onClick = onUserClick,
-                content = if (hasUpdate) {
+                content = if (tracking || hasUpdate) {
                     {
                         Badge(
                             containerColor = MaterialTheme.colorScheme.secondaryContainer,
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        ) { Text(stringResource(R.string.tip_thread_store_update, info.postNo)) }
+                        ) {
+                            Text(when {
+                                updated -> "追更 · 有新回复"
+                                tracking -> "追更中"
+                                else -> stringResource(R.string.tip_thread_store_update, info.postNo)
+                            })
+                        }
                     }
                 } else null,
             )

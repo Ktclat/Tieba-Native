@@ -1,5 +1,6 @@
 package com.huanchengfly.tieba.post.ui.page.forum.threadlist
 
+import com.huanchengfly.tieba.post.ui.models.feedId
 import androidx.compose.runtime.Stable
 import com.huanchengfly.tieba.post.api.TiebaApi
 import com.huanchengfly.tieba.post.api.models.AgreeBean
@@ -344,7 +345,7 @@ sealed interface ForumThreadListPartialChange : PartialChange<ForumThreadListUiS
         ): ImmutableList<ThreadItemData> {
             return map { data ->
                 val (thread) = data
-                if (thread.get { id } == threadId) {
+                if (thread.get { feedId } == threadId) {
                     ThreadItemData(thread.getImmutable { updateAgreeStatus(hasAgree) })
                 } else data
             }.toImmutableList()

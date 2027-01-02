@@ -36,6 +36,22 @@ class PhotoGalleryStartupTest {
         },
     )
 
+    @Test fun explicitBatchWalksBothDirectionsWithoutMovingThePager() = kotlinx.coroutines.runBlocking {
+        val vm = PhotoViewViewModel(source, SavedStateHandle()) { _, _, index, previous ->
+            when {
+                previous -> page(1 to "start", 5 to "one")
+                index == 1 -> page(5 to "one", 6 to "two")
+                else -> page(6 to "two", 12 to "end")
+            }
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        val original = vm.uiState.value
+        var result = emptyList<PhotoViewItem>()
+        vm.enumeratePhotos(original) { result = it }
+        assertEquals(listOf(1, 5, 6, 12), result.map { it.overallIndex })
+        assertEquals(original, vm.uiState.value)
+    }
+
     @Test fun coldLocalLaunchHasClickedPhotoBeforeAnyCollectorOrScheduledTask() {
         val vm = PhotoViewViewModel(source.copy(data = null, index = 1), SavedStateHandle()) { _, _, _, _ ->
             error("Local gallery performed a network request")

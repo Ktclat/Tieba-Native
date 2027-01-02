@@ -68,12 +68,12 @@ internal object LocalBackup {
     private const val MAX_BYTES = 8 * 1024 * 1024
     private val filterNames = listOf("local_block_regex_forum", "local_block_regex_user", "local_block_regex_comment")
     private val appearanceNames = listOf(
-        "theme", "dark_theme", "custom_primary_color", "image_load_type", ThemeUtil.KEY_ACCENT_PALETTE,
+        "imageCacheBudget", "oldPostDays", "hideReadDays", "default_sort_type", "theme", "dark_theme", "custom_primary_color", "image_load_type", ThemeUtil.KEY_ACCENT_PALETTE,
     )
     private val optionNames = listOf(
         "follow_system_night", "useDynamicColorTheme", "hideMedia", "hideBlockedContent",
         "hideForumIntroAndStat", "homePageShowHistoryForum", "loadPictureWhenScroll", HIDE_THREAD_TOP_ACTION,
-        HideNavigationOnScrollKey.name, RecordBrowsingHistoryKey.name, "dimVisited", "preferFresh", "foldReplies", "doubleTapLike",
+        HideNavigationOnScrollKey.name, RecordBrowsingHistoryKey.name, "preloadGallery", "hideOldPosts", "dimVisited", "preferFresh", "foldReplies", "doubleTapLike",
     )
     private val fontKey = floatPreferencesKey("fontScale")
 
@@ -124,6 +124,10 @@ internal object LocalBackup {
         require(backup.filters.keys.all { it in filterNames })
         require(backup.filters.values.all { LocalBlockRules.validate(it) == null })
         require(backup.appearance.keys.all { it in appearanceNames })
+        backup.appearance["oldPostDays"]?.let { require(it in setOf("0", "30", "90", "180", "365")) }
+        backup.appearance["hideReadDays"]?.let { require(it in setOf("0", "1", "7", "30")) }
+        backup.appearance["default_sort_type"]?.let { require(it in setOf("0", "1", "2", "3")) }
+        backup.appearance["imageCacheBudget"]?.let { require(it in setOf("0", "128", "256", "512", "1024")) }
         require(backup.options.keys.all { it in optionNames })
         require(backup.appearance["image_load_type"]?.toIntOrNull() != null || "image_load_type" !in backup.appearance)
         require(backup.fontScale == null || backup.fontScale in FontScaleSteps.MIN..FontScaleSteps.MAX)
@@ -165,6 +169,9 @@ internal object LocalBackup {
                 if (BackupSection.Groups in sections && owner != null) {
                     ForumGroups.mergeBackup(preferences, owner, backup.forumGroups)
                 }
+            }
+            if (BackupSection.Appearance in sections) backup.appearance["imageCacheBudget"]?.toIntOrNull()?.let {
+                context.getSharedPreferences("image-storage", 0).edit().putInt("limitMB", it).apply()
             }
             if (BackupSection.Appearance in sections && ThemeUtil.KEY_THEME in backup.appearance) {
                 restored[stringPreferencesKey(ThemeUtil.KEY_THEME)]?.let { theme ->

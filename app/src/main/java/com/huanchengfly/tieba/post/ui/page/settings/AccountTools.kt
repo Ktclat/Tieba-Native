@@ -171,7 +171,7 @@ fun CrashReportsPage(navigator: DestinationsNavigator) {
                 Card(onClick = { selected = if (selected == time) null else time }, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
                         Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(time)))
-                        Text(text.lineSequence().drop(1).firstOrNull().orEmpty(), style = MaterialTheme.typography.labelLarge)
+                        Text(text.lineSequence().drop(1).firstOrNull { !it.startsWith("Java 堆内存") }.orEmpty(), style = MaterialTheme.typography.labelLarge)
                         if (selected == time) {
                             Row {
                                 TextButton(onClick = {

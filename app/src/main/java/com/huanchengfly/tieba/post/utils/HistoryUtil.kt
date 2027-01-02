@@ -87,7 +87,7 @@ object HistoryUtil {
         ids.distinct().chunked(500).flatMap { chunk ->
             val placeholders = chunk.joinToString(",") { "?" }
             LitePal.where("ownerKey = ? AND type = ? AND data IN ($placeholders)", account, TYPE_THREAD.toString(), *chunk.toTypedArray())
-                .select("data", "extras").order(ORDER).find<History>()
+                .select("data", "extras", "timestamp").order(ORDER).find<History>()
         }
 
     internal suspend fun exportVisits(account: String = owner()): List<BackupVisit> = withContext(Dispatchers.IO) {

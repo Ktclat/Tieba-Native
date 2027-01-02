@@ -33,6 +33,7 @@ class FavoriteHistoryTest {
         forum.saveThrows()
         val found = HistoryUtil.threadVisits(ids).first()
         assertEquals(520, found.size)
+        assertEquals(520L, found.single { it.data == "520" }.timestamp)
         assertEquals(visits.first().extras, found.single { it.data == "1" }.extras)
         val newExtras = """{"pid":"88","floor":"8"}"""
         HistoryUtil.saveHistory(visits.first().copy(extras = newExtras))

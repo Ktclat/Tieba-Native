@@ -73,6 +73,9 @@ class ThreadStoreViewModel @Inject constructor() : ViewModel() {
                     if (!isCurrentAccount()) return@withLock
                     val result = TiebaApi.getInstance().removeStoreFlow(threadId).first()
                     check(result.errorCode == 0) { result.errorMsg }
+                    val app = com.huanchengfly.tieba.post.App.INSTANCE
+                    app.getSharedPreferences("favorite-tracking-$account", 0).edit().remove(threadId).apply()
+                    app.getSharedPreferences("favorite-notified-$account", 0).edit().remove(threadId).apply()
                     state.value = state.value.withoutFavorite(threadId)
                 } catch (e: CancellationException) {
                     throw e

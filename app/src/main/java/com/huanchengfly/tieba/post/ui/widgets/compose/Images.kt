@@ -275,7 +275,20 @@ fun NetworkImage(
 
     var attempt by remember(imageUri) { androidx.compose.runtime.mutableIntStateOf(0) }
     val state = androidx.compose.runtime.key(imageUri, attempt) { rememberAsyncImageState() }
+    val failure = (state.result as? DisplayResult.Error)?.throwable
+    if (failure != null && shouldLoad && attempt == 0 && transientImageFailure(failure)) {
+        LaunchedEffect(state, failure) {
+            kotlinx.coroutines.delay(900)
+            if (list != null) androidx.compose.runtime.snapshotFlow { list.isScrollInProgress }.first { !it }
+            if (attempt == 0 && state.result is DisplayResult.Error) attempt++
+        }
+    }
     val animated = (state.result as? DisplayResult.Success)?.drawable as? android.graphics.drawable.Animatable
+    if (animated != null) {
+        androidx.compose.runtime.DisposableEffect(animated) {
+            onDispose { animated.stop() }
+        }
+    }
     if (animated != null && list != null) {
         LaunchedEffect(list, animated) {
             var paused = false
@@ -393,3 +406,8 @@ fun NetworkImage(
         enablePreview = enablePreview
     )
 }
+
+internal fun transientImageFailure(error: Throwable): Boolean =
+    generateSequence(error) { it.cause }.take(5).any {
+        it is java.net.SocketTimeoutException || it is java.net.SocketException || it is java.net.UnknownHostException
+    }

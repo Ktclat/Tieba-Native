@@ -1,7 +1,6 @@
 package com.huanchengfly.tieba.post.utils
 
 import android.content.Context
-import android.text.format.Formatter
 import com.github.panpf.sketch.sketch
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -14,21 +13,25 @@ object ImageCacheUtil {
         File(context.cacheDir, ".shareTemp"),
     )
 
-    suspend fun clearImageAllCache(context: Context) {
+    enum class Part(val title: String) {
+        Downloads("下载图片"), Rendered("处理后的图片"), Temporary("临时分享和旧版缓存")
+    }
+
+    suspend fun clear(context: Context, parts: Set<Part>) {
         withContext(Dispatchers.Main.immediate) {
             context.sketch.memoryCache.clear()
             context.sketch.bitmapPool.clear()
         }
         withContext(Dispatchers.IO) {
-            context.sketch.downloadCache.clear()
-            context.sketch.resultCache.clear()
-            directories(context).forEach { check(it.deleteRecursively()) }
+            if (Part.Downloads in parts) context.sketch.downloadCache.clear()
+            if (Part.Rendered in parts) context.sketch.resultCache.clear()
+            if (Part.Temporary in parts) directories(context).forEach { check(it.deleteRecursively()) }
         }
     }
 
-    suspend fun getCacheSize(context: Context) = withContext(Dispatchers.IO) {
+    suspend fun sizes(context: Context) = withContext(Dispatchers.IO) {
         val files = directories(context).sumOf { root -> root.walkTopDown().filter { it.isFile }.sumOf { it.length() } }
-        val bytes = context.sketch.run { downloadCache.size + resultCache.size }
-        Formatter.formatFileSize(context, files + bytes)
+        mapOf(Part.Downloads to context.sketch.downloadCache.size,
+            Part.Rendered to context.sketch.resultCache.size, Part.Temporary to files)
     }
 }
