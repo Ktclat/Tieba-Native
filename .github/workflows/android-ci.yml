@@ -83,7 +83,7 @@ jobs:
           grep -Fq '4096-bit RSA' <<< "$key_info"
           grep -Fq 'Signature algorithm name: SHA256withRSA' <<< "$key_info"
 
-          ./gradlew --no-daemon :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+          ./gradlew --no-daemon --max-workers=2 -Pkotlin.daemon.jvmargs=-Xmx6144m :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
           apk=$(find app/build/outputs/apk/release -maxdepth 1 -name '*-release.apk')
           tools="$ANDROID_HOME/build-tools/35.0.0"
           badging=$("$tools/aapt" dump badging "$apk")
@@ -127,7 +127,7 @@ jobs:
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
         env:
           JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
+        run: ./gradlew --max-workers=2 -Pkotlin.daemon.jvmargs=-Xmx6144m :app:testDebugUnitTest --stacktrace
       - name: Upload test reports and UI review screenshots
         if: always()
         uses: actions/upload-artifact@v6
